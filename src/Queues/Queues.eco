@@ -1,0 +1,15 @@
+namespace Pack::Queues;
+
+/**
+ * The worker threads of each process, `NEXUS_WORK_THREADS` of them.
+ */
+public struct WorkerLane : nexus::work::Lane {}
+
+public type WorkerQueue = nexus::work::AsyncQueue<WorkerLane>;
+
+/**
+ * Imports waiting in the database, run by whichever server claims them first.
+ */
+public struct JobLane : nexus::work::Lane {}
+
+public type JobQueue = nexus::work::DistributedQueue<JobLane>;

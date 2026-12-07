@@ -1,0 +1,49 @@
+namespace Pack::Services;
+
+use Pack::Config::PackConfig;
+
+/**
+ * Seals the GitHub tokens pack keeps, with a key made from PACK_KEY.
+ */
+public class Keys
+{
+    private string $key;
+
+    public constructor(const PackConfig& $config)
+    {
+        $this->key = crypto::sha256($config->key);
+    }
+
+    public const function seal(const string& $plain) : result<string, nexus::Problem>
+    {
+        string $sealed = guard crypto::seal($this->key, $plain) else {
+            return .error(.server('a token could not be sealed'));
+        };
+        return .ok(crypto::base64url($sealed));
+    }
+
+    /**
+     * The plain text of `$stored`; empty when it was sealed with another key or is empty.
+     */
+    public const function open(const string& $stored) : string
+    {
+        if ($stored->empty()) {
+            return '';
+        }
+        string $raw = guard crypto::unbase64url($stored) else {
+            return '';
+        };
+        return crypto::open($this->key, $raw)->or('');
+    }
+}
+
+/**
+ * `$n` random bytes as base64url, for tokens and states.
+ */
+public function randomText(usize $n) : result<string, nexus::Problem>
+{
+    string $raw = guard crypto::random($n) else {
+        return .error(.server('no randomness'));
+    };
+    return .ok(crypto::base64url($raw));
+}

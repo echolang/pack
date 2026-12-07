@@ -1,0 +1,41 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * The first segment of a package name, owned by a GitHub user or organization: only somebody who
+ * administers that GitHub owner registers packages under it.
+ */
+#[carbon::model: 'vendors']
+public class Vendor : carbon::Model<Vendor, VendorRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public string $name;
+
+    /**
+     * The GitHub login of the owner, as it was when the vendor was claimed.
+     */
+    public string $githubOwner;
+
+    /**
+     * GitHub's numeric id of the owner: it survives a rename.
+     */
+    public int64 $githubOwnerId = 0;
+
+    public int64? $claimedBy = null;
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

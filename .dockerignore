@@ -1,0 +1,6 @@
+ecobuild/
+.ecotest/
+.dev-data/
+web/node_modules/
+epack/ecobuild/
+epack/vendor/

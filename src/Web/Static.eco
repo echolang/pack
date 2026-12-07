@@ -1,0 +1,98 @@
+namespace Pack::Web;
+
+use Pack::DB::Model::Package;
+
+/**
+ * Serves the embedded web UI: its hashed files under `/assets/`, cached for a year, and
+ * `index.html` for every other page, which the UI routes itself. A package page gets its title and
+ * description written into the HTML, so a link shared somewhere shows what the package is.
+ */
+public struct Static
+{
+    public static function policy() : string
+    {
+        return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://github.com https://raw.githubusercontent.com https://img.shields.io; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    }
+
+    public static function asset(nexus::Payload& $payload, const string& $path) : nexus::Response
+    {
+        if ($path->contains('..')) {
+            return $payload->fail(.notFound($payload->request->path));
+        }
+        Asset $a = guard Assets::find($path) else {
+            return $payload->fail(.notFound($payload->request->path));
+        };
+        if (($payload->request->header('If-None-Match') ?? '') == $a->etag) {
+            nexus::Response $same = nexus::Response(304);
+            $same->header('ETag', $a->etag);
+            return $same;
+        }
+        string $accepts = $payload->request->header('Accept-Encoding') ?? '';
+        bool $gzip = !$a->gzip->empty() && $accepts->contains('gzip');
+        string $bytes;
+        if ($gzip) {
+            $bytes = string($a->gzip);
+        } else {
+            $bytes = string($a->body);
+        }
+        nexus::Response $r = nexus::Response(200, mv $bytes, type: $a->type);
+        if ($gzip) {
+            $r->header('Content-Encoding', 'gzip');
+        }
+        $r->header('Vary', 'Accept-Encoding');
+        $r->header('ETag', $a->etag);
+        if ($path->starts('assets/')) {
+            $r->header('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+            $r->header('Cache-Control', 'public, max-age=3600');
+        }
+        Static::secure($r);
+        return $r;
+    }
+
+    /**
+     * The UI's page, with `$title` and `$description` written in when given.
+     */
+    public static function index(const string& $title, const string& $description) : nexus::Response
+    {
+        string $html = "<!doctype html><meta charset=\"utf-8\"><title>pack</title><p>The web UI is not built: run <code>scripts/web.sh</code>, then build pack again. The API is under /api/v1 and the repository at /epm.json.</p>";
+        Asset? $found = Assets::find('index.html');
+        if ($found != null) {
+            Asset $a = guard $found;
+            $html = string($a->body);
+        }
+        string $t = escape($title);
+        string $d = escape($description);
+        if (!$t->empty()) {
+            $html = str::replace($html, '<title>pack</title>', "<title>{$t}</title>");
+        }
+        if (!$d->empty()) {
+            string $tags = "<meta name=\"description\" content=\"{$d}\"><meta property=\"og:title\" content=\"{$t}\"><meta property=\"og:description\" content=\"{$d}\"></head>";
+            $html = str::replace_first($html, '</head>', $tags);
+        }
+        nexus::Response $r = nexus::Response(html: $html);
+        $r->header('Cache-Control', 'no-cache');
+        Static::secure($r);
+        return $r;
+    }
+
+    public static function secure(nexus::Response& $r) : void
+    {
+        $r->header('Content-Security-Policy', Static::policy());
+        $r->header('X-Frame-Options', 'DENY');
+        $r->header('X-Content-Type-Options', 'nosniff');
+        $r->header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    }
+}
+
+/**
+ * Text made safe inside an HTML attribute or element.
+ */
+public function escape(const string& $text) : string
+{
+    string $out = str::replace($text, '&', '&amp;');
+    $out = str::replace($out, '<', '&lt;');
+    $out = str::replace($out, '>', '&gt;');
+    $out = str::replace($out, '"', '&quot;');
+    return str::replace($out, "'", '&#39;');
+}

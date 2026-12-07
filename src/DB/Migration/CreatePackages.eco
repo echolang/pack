@@ -1,0 +1,40 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100200_create_packages']
+public class CreatePackages : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->create(carbon::ddl::Table('packages')
+            ->id()
+            ->string('name', 200, $unique: true)
+            ->bigint('vendor_id')
+            ->string('repo_owner', 100)
+            ->string('repo_name', 100)
+            ->bigint('repo_id')
+            ->string('path', 300, $default: '')
+            ->string('description', 500, $default: '')
+            ->string('keywords', 500, $default: '')
+            ->string('license', 100, $default: '')
+            ->string('homepage', 500, $default: '')
+            ->text('readme')
+            ->string('latest', 64, $default: '')
+            ->bool('abandoned', $default: false)
+            ->string('replacement', 200, $default: '')
+            ->bigint('downloads', $default: 0)
+            ->bigint('created_by', $nullable: true)
+            ->datetime('synced_at', $nullable: true)
+            ->timestamps()
+            ->index(['vendor_id'])
+            ->index(['repo_id']));
+        // search over name, description and keywords; carbon's models never read the column
+        try $m->run("ALTER TABLE packages ADD COLUMN search tsvector GENERATED ALWAYS AS (to_tsvector('simple', replace(name, '/', ' ') || ' ' || description || ' ' || keywords)) STORED");
+        try $m->run('CREATE INDEX packages_search ON packages USING GIN (search)');
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('packages');
+    }
+}

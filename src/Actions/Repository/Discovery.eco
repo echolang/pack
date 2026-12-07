@@ -1,0 +1,17 @@
+namespace Pack::Actions::Repository;
+
+use Pack::Services::PackageService;
+
+/**
+ * `GET /epm.json`: where this repository keeps its package metadata and its search.
+ */
+public class Discovery : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : nexus::Response
+    {
+        nexus::Response $r = nexus::Response(json: $payload->get<PackageService>()->discovery());
+        $r->header('Cache-Control', 'public, max-age=3600');
+        $r->header('Access-Control-Allow-Origin', '*');
+        return $r;
+    }
+}

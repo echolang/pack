@@ -1,0 +1,15 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/run/{id}`: one import, its status and log.
+ */
+public class ShowRun : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, int64 $id) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->run($id);
+    }
+}

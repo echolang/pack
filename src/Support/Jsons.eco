@@ -1,0 +1,80 @@
+namespace Pack::Support;
+
+/**
+ * Reading JSON sent from outside, where every field may be missing or of another kind.
+ */
+public struct Jsons
+{
+    /**
+     * A scalar as text: strings as they are, numbers and booleans spelled out, anything else
+     * (null, arrays, objects) as compact JSON. Null for a missing value.
+     */
+    public static function text(const json::Value& $v) : string
+    {
+        string? $s = $v->asStr();
+        if ($s != null) {
+            string $found = guard $s;
+            return $found;
+        }
+        if ($v->isNull()) {
+            return '';
+        }
+        return json::dump($v);
+    }
+
+    /**
+     * The string at `$key` of an object, or `$fallback`.
+     */
+    public static function str(const json::Value& $doc, const string& $key, const string& $fallback = '') : string
+    {
+        json::Value $v = guard $doc->get($key) else {
+            return $fallback;
+        };
+        return $v->asStr() ?? $fallback;
+    }
+
+    /**
+     * The integer at `$key` of an object, or `$fallback`.
+     */
+    public static function int(const json::Value& $doc, const string& $key, int64 $fallback = 0) : int64
+    {
+        json::Value $v = guard $doc->get($key) else {
+            return $fallback;
+        };
+        return $v->asInt() ?? $fallback;
+    }
+
+    /**
+     * The boolean at `$key` of an object, or `$fallback`.
+     */
+    public static function bool(const json::Value& $doc, const string& $key, bool $fallback = false) : bool
+    {
+        json::Value $v = guard $doc->get($key) else {
+            return $fallback;
+        };
+        return $v->asBool() ?? $fallback;
+    }
+
+    /**
+     * The elements of the array at `$key`, none when it is missing or something else.
+     */
+    public static function list(const json::Value& $doc, const string& $key) : array<json::Value>
+    {
+        array<json::Value> $none = [];
+        json::Value $v = guard $doc->get($key) else {
+            return $none;
+        };
+        return $v->asArray() ?? $none;
+    }
+
+    /**
+     * An RFC 3339 time, or JSON null.
+     */
+    public static function time(std::time::timestamp? $at) : json::Value
+    {
+        std::time::timestamp $t = guard $at else {
+            return json::nil();
+        };
+        return json::str(nexus::log::Stamp::rfc3339($t));
+    }
+}

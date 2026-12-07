@@ -1,0 +1,20 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100700_create_handoffs']
+public class CreateHandoffs : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('handoffs')
+            ->id()
+            ->string('code_hash', 64, $unique: true)
+            ->bigint('user_id')
+            ->datetime('expires_at')
+            ->index(['user_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('handoffs');
+    }
+}

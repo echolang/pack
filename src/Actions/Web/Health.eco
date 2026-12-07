@@ -1,0 +1,18 @@
+namespace Pack::Actions::Web;
+
+/**
+ * Whether pack is up. Anybody may ask, so it says nothing else.
+ */
+public class Health : nexus::Action
+{
+    public constructor()
+    {
+    }
+
+    public function handle(nexus::Payload& $payload) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['ok'] = json::bool(true);
+        return $o;
+    }
+}

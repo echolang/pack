@@ -1,0 +1,43 @@
+# pack and its Postgres on one private network: libpgsql speaks no TLS, so the database must never
+# be reached over an open network. Fill the secrets in .env (see docs/deploy.md), then:
+#   docker compose up -d
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pack
+      POSTGRES_PASSWORD: ${PACK_DB_PASSWORD:?set PACK_DB_PASSWORD}
+      POSTGRES_DB: pack
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pack", "-d", "pack"]
+      interval: 5s
+      retries: 20
+
+  pack:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NEXUS_DATABASE_URL: postgres://pack:${PACK_DB_PASSWORD}@db:5432/pack
+      NEXUS_AUTH_KEY: ${NEXUS_AUTH_KEY:?set NEXUS_AUTH_KEY}
+      NEXUS_APP_URL: ${PACK_URL:?set PACK_URL}
+      PACK_URL: ${PACK_URL}
+      PACK_KEY: ${PACK_KEY:?set PACK_KEY}
+      PACK_GITHUB_TOKEN: ${PACK_GITHUB_TOKEN:-}
+      PACK_GITHUB_CLIENT_ID: ${PACK_GITHUB_CLIENT_ID:-}
+      PACK_GITHUB_CLIENT_SECRET: ${PACK_GITHUB_CLIENT_SECRET:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  pgdata:

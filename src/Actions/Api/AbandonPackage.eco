@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `POST /api/v1/abandon/{name}`: marks a package abandoned.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class AbandonPackage : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest, nexus::Body<Pack::Inputs::Abandon> $in) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return $payload->get<RegistryService>()->abandon($me, $rest, $in->value, true);
+    }
+}

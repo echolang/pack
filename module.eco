@@ -1,0 +1,62 @@
+/*
+ * pack: the Echo package repository, served at pack.echoc.dev.
+ *
+ * pack is an index, not a store: every version it knows routes to the GitHub tarball of its commit
+ * through a counting redirect, with the archive and tree hashes epm checks the download against.
+ * epm talks to it, and to any other repository, through the protocol in docs/protocol.md.
+ *
+ *   scripts/dev.sh                     # Postgres in Docker, migrations, serve on :8080
+ *   NEXUS_DATABASE_URL=postgres://pack:secret@127.0.0.1:55437/pack echoc run -- migrate
+ *
+ * The plan: plan/pack.md.
+ */
+
+#[module: "pack"]
+#[version: "0.1.0"]
+#[epm::echoc: ">=0.17.0"]
+#[epm::license: "MIT"]
+#[epm::description: "The Echo package repository"]
+
+#[requires: "echopack/nexus" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/http" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/app" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/carbon" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/rest" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/auth" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/auth/carbon" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/work" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/nexus/modules/work/carbon" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+#[requires: "echopack/carbon" { version: "^0.2.1", source: git "https://github.com/echopack/carbon" }]
+#[requires: "echopack/carbon/drivers/pgsql" { version: "^0.2.1", source: git "https://github.com/echopack/carbon" }]
+#[requires: "echopack/container" { version: "^0.1.0", source: git "https://github.com/echopack/container" }]
+#[requires: "echopack/calendar" { version: "^0.1.2", source: git "https://github.com/echopack/calendar" }]
+#[requires: "echolang/libjson" { version: "^0.3.0", source: git "https://github.com/echolang/libjson" }]
+#[requires: "echolang/libcrypto" { version: "^0.3.3", source: git "https://github.com/echolang/libcrypto" }]
+// the GitHub API and the tarballs pack hashes
+#[requires: "echolang/libcurl" { version: "^1.0.2", source: git "https://github.com/echolang/libcurl" }]
+#[requires: "echolang/libhttp" { version: "^0.2.11", source: git "https://github.com/echolang/libhttp" }]
+#[requires: "echolang/libtcp" { version: "^0.2.3", source: git "https://github.com/echolang/libtcp" }]
+
+#[hook: before_build { run: "nexus", args: ["gen"] }]
+
+// epm's tree hash, byte for byte
+#[cc: sources "c/*.c"]
+
+#[sources: "src/**/*.eco"]
+#[if: !NEXUS_NOGEN]
+#[sources: ".nexus/*.eco"]
+#[end]
+#[if: !CARBON_NOGEN]
+#[sources: ".carbon/*.eco"]
+#[end]
+
+#[target: exe { name: "pack", entry: "src/main.eco" }]
+
+#[target: test] {
+    #[sources: "tests/**/*.eco"]
+    #[requires: "echopack/nexus/modules/testing" { version: "^0.1.2", source: git "https://github.com/echopack/nexus" }]
+}
+
+// `echoc test --target unit` needs no database
+#[target: test { name: "unit", groups: ["unit"] }]
+#[target: test { name: "integration", groups: ["integration"] }]

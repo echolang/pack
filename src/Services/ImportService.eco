@@ -1,0 +1,606 @@
+namespace Pack::Services;
+
+use std::time;
+use Pack::Config::PackConfig;
+use Pack::DB::Model::{ImportRun, ImportRunRepository, Package, PackageRepository, PackageTable, User, UserRepository, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
+use Pack::GitHub::{GitHub, Repo, Tag};
+use Pack::Ingest::{Manifest, Unpacked};
+use Pack::Support::{Names, Semver};
+
+/**
+ * `owner/repo` on GitHub.
+ */
+public struct RepoRef
+{
+    public string $owner;
+    public string $name;
+}
+
+/**
+ * What somebody asks to register: a repository, the directory of the package in it, and the name.
+ */
+public struct Registration
+{
+    /**
+     * `https://github.com/owner/repo`, `git@github.com:owner/repo.git` or `owner/repo`.
+     */
+    public string $repository;
+
+    /**
+     * The package's directory in the repository, empty for its root.
+     */
+    public string $path = '';
+
+    /**
+     * The name; empty for `owner/repo[/path]` in lowercase.
+     */
+    public string $name = '';
+
+    /**
+     * Whether the workspace members the newest tag lists become packages as well.
+     */
+    public bool $members = false;
+}
+
+/**
+ * A tag that is a version.
+ */
+internal struct Tagged
+{
+    public Tag $tag;
+    public Semver $version;
+}
+
+/**
+ * What one tag gave one package during a run, kept to refresh the package afterwards.
+ */
+public struct Imported
+{
+    public Semver $version;
+    public Manifest $manifest;
+    public string $readme;
+}
+
+/**
+ * Registers packages and reads a repository's version tags into versions: the one path behind
+ * `pack import`, a web registration, "Sync now" and `epack publish`.
+ */
+public class ImportService
+{
+    private PackageRepository $packages;
+    private VersionRepository $versions;
+    private VendorRepository $vendors;
+    private ImportRunRepository $runs;
+    private UserRepository $users;
+    private GitHub $github;
+    private Keys $keys;
+    private PackConfig $config;
+
+    public constructor(PackageRepository $packages, VersionRepository $versions, VendorRepository $vendors, ImportRunRepository $runs, UserRepository $users, GitHub $github, Keys $keys, PackConfig $config)
+    {
+        $this->packages = $packages;
+        $this->versions = $versions;
+        $this->vendors = $vendors;
+        $this->runs = $runs;
+        $this->users = $users;
+        $this->github = $github;
+        $this->keys = $keys;
+        $this->config = $config;
+    }
+
+    /**
+     * The GitHub repository a URL or `owner/repo` names, or null when it names none.
+     */
+    public static function locate(const string& $repository) : RepoRef?
+    {
+        string $rest = str::trim($repository);
+        array<string> $prefixes = ['https://github.com/', 'http://github.com/', 'git@github.com:', 'ssh://git@github.com/', 'github.com/'];
+        foreach ($prefixes as const &$p) {
+            if ($rest->starts($p)) {
+                $rest = string($rest->sub($p->size(), $rest->size() - $p->size()));
+                break;
+            }
+        }
+        if ($rest->ends('/')) {
+            $rest = string($rest->sub(0, $rest->size() - 1));
+        }
+        if ($rest->ends('.git')) {
+            $rest = string($rest->sub(0, $rest->size() - 4));
+        }
+        array<string> $parts = [];
+        foreach (str::split($rest, '/') as $piece) {
+            $parts[] = string($piece);
+        }
+        if ($parts->count() != 2 || !plain($parts[0]) || !plain($parts[1])) {
+            return null;
+        }
+        return RepoRef($owner: $parts[0], $name: $parts[1]);
+    }
+
+    /**
+     * The repository `$ref` as GitHub sees it, read with a person's `$token` when there is one,
+     * so the answer says whether they may push to it.
+     */
+    public function read(const RepoRef& $ref, const string& $token = '') : result<Repo, nexus::Problem>
+    {
+        result<Repo, Pack::GitHub::GitHubError> $got = $this->github->repo($ref->owner, $ref->name, $token);
+        Repo $repo = guard $got else ($e) {
+            bool $missing = match ($e) {
+                .refused($s, $m) => $s == 404,
+                .unreachable($d) => false,
+                .garbled($d) => false,
+            };
+            if ($missing) {
+                return .error(.notFound("the GitHub repository {$ref->owner}/{$ref->name}"));
+            }
+            return .error(.unavailable("{$e}"));
+        };
+        if ($repo->hidden) {
+            return .error(nexus::Problem::field('repository', 'private', 'pack only lists public repositories'));
+        }
+        return .ok($repo);
+    }
+
+    /**
+     * Makes `$in` a package of `$repo`. A vendor belongs to the GitHub owner it was first claimed
+     * for; a vendor other than the owner's own login is only claimed when `$claim` says the caller
+     * may (they administer the owner).
+     */
+    public function register(const Registration& $in, const Repo& $repo, int64? $by, bool $claim) : result<Package, nexus::Problem>
+    {
+        if (!Names::path($in->path)) {
+            return .error(nexus::Problem::field('path', 'format', 'a directory of the repository, like modules/http'));
+        }
+        string $name = $in->name;
+        if ($name->empty()) {
+            $name = Names::suggest($repo->owner, $repo->name, $in->path);
+        }
+        if (!Names::valid($name)) {
+            return .error(nexus::Problem::field('name', 'format', 'two to eight lowercase segments of letters, digits, . _ -, like acme/billing'));
+        }
+        bool $taken = try $this->packages->find()->where(PackageTable::$name == $name)->exists();
+        if ($taken) {
+            return .error(.conflict("{$name} is already registered"));
+        }
+        bool $twice = try $this->packages->find()->where(PackageTable::$repoId == $repo->id && PackageTable::$path == $in->path)->exists();
+        if ($twice) {
+            return .error(.conflict("that directory of {$repo->owner}/{$repo->name} is already a package"));
+        }
+        Vendor $vendor = try $this->vendor(Names::vendor($name), $repo, $by, $claim);
+        Package $p = Package($name: $name, $repoOwner: $repo->owner, $repoName: $repo->name);
+        $p->vendorId = $vendor->id;
+        $p->repoId = $repo->id;
+        $p->path = $in->path;
+        $p->description = cut($repo->description, 500);
+        $p->homepage = cut($repo->homepage, 500);
+        $p->license = $repo->license;
+        $p->keywords = cut(str::join($repo->topics, ' '), 500);
+        $p->createdBy = $by;
+        Package $made = try $this->packages->create($p);
+        return .ok($made);
+    }
+
+    /**
+     * A run over `$repoId`'s tags, waiting to be performed: every tag, or the one `$tag`.
+     */
+    public function queue(int64 $repoId, const string& $trigger, const string& $tag, bool $members, int64? $by) : result<ImportRun, nexus::Problem>
+    {
+        Package? $any = try $this->packages->find()->where(PackageTable::$repoId == $repoId)->first();
+        Package $p = guard $any else {
+            return .error(.notFound('a package of that repository'));
+        };
+        ImportRun $run = ImportRun($repo: $p->repo(), $trigger: $trigger);
+        $run->repoId = $repoId;
+        $run->tag = $tag;
+        $run->members = $members;
+        $run->userId = $by;
+        ImportRun $made = try $this->runs->create($run);
+        return .ok($made);
+    }
+
+    /**
+     * Performs the run `$id`: reads the tags, and for every version a package of the repository
+     * does not have yet, downloads the tarball once, hashes it, reads each package's module.eco and
+     * stores the version. Whatever happens ends up in the run's log and status.
+     */
+    public function perform(int64 $id) : result<ImportRun, nexus::Problem>
+    {
+        ImportRun? $found = try $this->runs->find()->get($id);
+        ImportRun $run = guard $found else {
+            return .error(.notFound('the import run'));
+        };
+        $run->status = 'running';
+        try $this->runs->save($run);
+        status<nexus::Problem> $went = $this->work($run);
+        if ($went->failed()) {
+            string $why = $went->failure()->detail(nexus::Mode::prod);
+            $run->log->append("failed: {$why}\n");
+            $run->status = 'failed';
+        } else {
+            $run->status = 'done';
+        }
+        $run->finishedAt = time::timestamp::now();
+        try $this->runs->save($run);
+        return .ok($run);
+    }
+
+    internal function work(ImportRun& $run) : status<nexus::Problem>
+    {
+        array<Package> $packages = try $this->packages->find()->where(PackageTable::$repoId == $run->repoId)->order(asc: PackageTable::$path)->get();
+        if ($packages->count() == 0) {
+            return .error(.notFound('a package of that repository'));
+        }
+        Repo $repo = try $this->current(RepoRef($owner: $packages[0]->repoOwner, $name: $packages[0]->repoName), $run);
+        if ($repo->id != $run->repoId) {
+            return .error(.conflict("{$packages[0]->repo()} is no longer the repository pack registered"));
+        }
+        // follow a rename or a transfer
+        if ($repo->owner != $packages[0]->repoOwner || $repo->name != $packages[0]->repoName) {
+            $run->log->append("the repository is now {$repo->owner}/{$repo->name}\n");
+            try $this->packages->find()->where(PackageTable::$repoId == $repo->id)->update([PackageTable::$repoOwner => $repo->owner, PackageTable::$repoName => $repo->name]);
+            foreach ($packages as &$p) {
+                $p->repoOwner = $repo->owner;
+                $p->repoName = $repo->name;
+            }
+            $run->repo = "{$repo->owner}/{$repo->name}";
+        }
+
+        array<Tagged> $tagged = try $this->tagged($repo, $run);
+        if ($tagged->count() == 0) {
+            $run->log->append("no version tags (like v1.2.3) to read\n");
+            return .ok;
+        }
+
+        if ($run->members) {
+            try $this->enlist($repo, $packages, $tagged[$tagged->count() - 1], $run);
+        }
+
+        map<int64, map<string, bool>> $have = try $this->stored($packages);
+        map<int64, Imported> $best = map<int64, Imported>();
+        foreach ($tagged as const &$t) {
+            array<usize> $needed = [];
+            usize $i = 0;
+            while ($i < $packages->count()) {
+                bool $known = false;
+                if ($have->has($packages[$i]->id)) {
+                    $known = $have->at($packages[$i]->id)->has($t->version->text());
+                }
+                if (!$known) {
+                    $needed[] = $i;
+                }
+                $i++;
+            }
+            if ($needed->count() == 0) {
+                continue;
+            }
+            try $this->tag($repo, $t, $packages, $needed, $run, $best);
+        }
+
+        foreach ($packages as &$p) {
+            Imported? $read = null;
+            if ($best->has($p->id)) {
+                $read = $best->get($p->id);
+            }
+            try $this->refresh($p, $read);
+        }
+        return .ok;
+    }
+
+    /**
+     * The repository as it is now, read with the GitHub sign-in of whoever started the run, so the
+     * call counts against their limit and not against the one pack shares with every other caller
+     * from its address. A run nobody started (`pack import`), or a sign-in GitHub no longer takes,
+     * reads it with pack's own token or none.
+     */
+    internal function current(const RepoRef& $ref, ImportRun& $run) : result<Repo, nexus::Problem>
+    {
+        string $token = try $this->token($run->userId);
+        if (!$token->empty()) {
+            result<Repo, nexus::Problem> $mine = $this->read($ref, $token);
+            if (!$mine->failed()) {
+                return $mine;
+            }
+            $run->log->append("reading the repository with the GitHub sign-in of whoever started the run failed, reading it without: {$mine->failure()->detail(nexus::Mode::prod)}\n");
+        }
+        return $this->read($ref);
+    }
+
+    /**
+     * The GitHub token of the user `$id`, empty when there is no such user or pack holds no
+     * sign-in for them.
+     */
+    internal function token(int64? $id) : result<string, nexus::Problem>
+    {
+        int64 $user = guard $id else {
+            return .ok('');
+        };
+        User? $found = try $this->users->find()->get($user);
+        User $u = guard $found else {
+            return .ok('');
+        };
+        return .ok($this->keys->open($u->githubToken));
+    }
+
+    /**
+     * The version tags to read, oldest first: the run's one tag, or the newest `importTags` of
+     * all of them.
+     */
+    internal function tagged(const Repo& $repo, ImportRun& $run) : result<array<Tagged>, nexus::Problem>
+    {
+        array<Tag> $tags = [];
+        if (!$run->tag->empty()) {
+            result<Tag, Pack::GitHub::GitHubError> $one = $this->github->tag($repo->owner, $repo->name, $run->tag);
+            Tag $t = guard $one else ($e) {
+                return .error(nexus::Problem::field('tag', 'missing', "{$repo->owner}/{$repo->name} has no tag {$run->tag} on GitHub: {$e}"));
+            };
+            $tags[] = $t;
+        } else {
+            array<Tag> $all = guard $this->github->tags($repo->owner, $repo->name) else ($e) {
+                return .error(.unavailable("{$e}"));
+            };
+            $tags = $all;
+        }
+        array<Tagged> $out = [];
+        foreach ($tags as const &$t) {
+            Semver? $v = Semver::parse($t->name);
+            if ($v == null || $t->sha->size() != 40) {
+                continue;
+            }
+            Semver $version = guard $v;
+            $out[] = Tagged($tag: $t, $version: $version);
+        }
+        $out->sort(by: (const Tagged& $a, const Tagged& $b) => Semver::order($a->version, $b->version));
+        usize $most = $this->config->importTags as usize;
+        if ($run->tag->empty() && $out->count() > $most) {
+            usize $skip = $out->count() - $most;
+            $run->log->append("reading the newest {$most} version tags; {$skip} older ones stay out\n");
+            array<Tagged> $kept = [];
+            usize $i = $skip;
+            while ($i < $out->count()) {
+                $kept[] = $out[$i];
+                $i++;
+            }
+            return .ok($kept);
+        }
+        return .ok($out);
+    }
+
+    /**
+     * Registers the workspace members of the newest tag that are not packages yet, named below the
+     * root package. Examples and tests stay out.
+     */
+    internal function enlist(const Repo& $repo, array<Package>& $packages, const Tagged& $newest, ImportRun& $run) : status<nexus::Problem>
+    {
+        Package? $rooted = null;
+        foreach ($packages as const &$p) {
+            if ($p->path->empty()) {
+                $rooted = $p;
+            }
+        }
+        Package $root = guard $rooted else {
+            $run->log->append("members: only a package at the repository's root has members\n");
+            return .ok;
+        };
+        string $url = Pack::Ingest::codeload($repo->owner, $repo->name, $newest->tag->sha);
+        Unpacked $u = guard Pack::Ingest::unpack($this->github, $url, $this->most()) else ($e) {
+            return .error(.unavailable($e));
+        };
+        result<Manifest, string> $read = Manifest::read($this->config->echoc, $u->root);
+        Manifest $m = guard $read else ($e) {
+            $u->remove();
+            $run->log->append("members: {$newest->tag->name}: {$e}\n");
+            return .ok;
+        };
+        foreach ($m->members as const &$member) {
+            if (!Names::path($member) || skipped($member)) {
+                continue;
+            }
+            bool $there = std::fs::exists("{$u->root}/{$member}/module.eco")->or(false);
+            if (!$there) {
+                continue;
+            }
+            string $named = "{$root->name}/";
+            $named->append(str::lower($member));
+            Registration $in = Registration($repository: $repo->owner, $path: $member, $name: $named);
+            result<Package, nexus::Problem> $made = $this->register($in, $repo, $run->userId, false);
+            Package $p = guard $made else ($e) {
+                $run->log->append("members: {$member} stays out: {$e->detail(nexus::Mode::prod)}\n");
+                continue;
+            };
+            $run->log->append("members: registered {$p->name}\n");
+            $packages[] = $p;
+        }
+        $u->remove();
+        return .ok;
+    }
+
+    /**
+     * Which versions every package has already.
+     */
+    internal function stored(const array<Package>& $packages) : result<map<int64, map<string, bool>>, nexus::Problem>
+    {
+        array<int64> $ids = [];
+        foreach ($packages as const &$p) {
+            $ids[] = $p->id;
+        }
+        array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId in $ids)->get();
+        map<int64, map<string, bool>> $out = map<int64, map<string, bool>>();
+        foreach ($all as const &$v) {
+            if (!$out->has($v->packageId)) {
+                $out[$v->packageId] = map<string, bool>();
+            }
+            $out[$v->packageId][$v->version] = true;
+        }
+        return .ok($out);
+    }
+
+    /**
+     * Reads one tag for the packages at `$needed`: one download, then a version per package.
+     */
+    internal function tag(const Repo& $repo, const Tagged& $t, const array<Package>& $packages, const array<usize>& $needed, ImportRun& $run, map<int64, Imported>& $best) : status<nexus::Problem>
+    {
+        string $url = Pack::Ingest::codeload($repo->owner, $repo->name, $t->tag->sha);
+        result<Unpacked, string> $got = Pack::Ingest::unpack($this->github, $url, $this->most());
+        Unpacked $u = guard $got else ($e) {
+            $run->log->append("{$t->tag->name}: {$e}\n");
+            return .ok;
+        };
+        foreach ($needed as $i) {
+            const Package& $p = $packages[$i];
+            string $dir = $u->root;
+            if (!$p->path->empty()) {
+                $dir = "{$u->root}/{$p->path}";
+            }
+            result<Manifest, string> $read = Manifest::read($this->config->echoc, $dir);
+            Manifest $m = guard $read else ($e) {
+                $run->log->append("{$t->tag->name}: {$p->name}: {$e}\n");
+                continue;
+            };
+            if (!$m->version->empty() && $m->version != $t->version->text()) {
+                $run->log->append("{$t->tag->name}: {$p->name}: module.eco says {$m->version}; the tag decides\n");
+            }
+            string $tree = guard Pack::Ingest::treeHash($dir) else {
+                $run->log->append("{$t->tag->name}: {$p->name}: the tree could not be hashed\n");
+                continue;
+            };
+            Version $v = Version($version: $t->version->text(), $tag: $t->tag->name, $rev: $t->tag->sha, $codeloadUrl: $url, $archiveSha256: $u->sha256, $treeSha256: $tree);
+            $v->packageId = $p->id;
+            $v->major = $t->version->major;
+            $v->minor = $t->version->minor;
+            $v->patch = $t->version->patch;
+            $v->pre = $t->version->pre;
+            $v->echoc = cut($m->echoc, 100);
+            $v->license = cut($m->license, 100);
+            $v->requires = json::dump($m->requires);
+            $v->path = $p->path;
+            $v->publishedBy = $run->userId;
+            result<Version, carbon::Error> $made = $this->versions->create($v);
+            if ($made->failed()) {
+                $run->log->append("{$t->tag->name}: {$p->name}: not stored\n");
+                continue;
+            }
+            $run->log->append("{$t->tag->name}: {$p->name} {$v->version} tree {$tree}\n");
+            $run->added = $run->added + 1;
+            bool $newer = true;
+            if ($best->has($p->id)) {
+                $newer = $best->at($p->id)->version->before($t->version);
+            }
+            if ($newer) {
+                $best[$p->id] = Imported($version: $t->version, $manifest: $m, $readme: Pack::Ingest::readme($dir, 512 * 1024));
+            }
+        }
+        $u->remove();
+        return .ok;
+    }
+
+    /**
+     * Points the package at its highest stable version that is not yanked, and takes description,
+     * license and README from it when this run read that version.
+     */
+    public function refresh(Package& $p, Imported? $imported) : status<nexus::Problem>
+    {
+        Version? $top = try $this->versions->find()
+            ->where(VersionTable::$packageId == $p->id && VersionTable::$yanked == false && VersionTable::$pre == '')
+            ->order(desc: VersionTable::$major)->order(desc: VersionTable::$minor)->order(desc: VersionTable::$patch)
+            ->first();
+        $p->latest = '';
+        if ($top != null) {
+            Version $t = guard $top;
+            $p->latest = $t->version;
+        }
+        if ($imported != null) {
+            Imported $i = guard $imported;
+            if ($p->latest->empty() || $p->latest == $i->version->text()) {
+                if (!$i->manifest->description->empty()) {
+                    $p->description = cut($i->manifest->description, 500);
+                }
+                if (!$i->manifest->license->empty()) {
+                    $p->license = cut($i->manifest->license, 100);
+                }
+                if (!$i->manifest->keywords->empty()) {
+                    $p->keywords = cut($i->manifest->keywords, 500);
+                }
+                $p->readme = $i->readme;
+            }
+        }
+        $p->syncedAt = time::timestamp::now();
+        try $this->packages->save($p);
+        return .ok;
+    }
+
+    /**
+     * The vendor `$name`, claimed for the owner of `$repo` when it is new.
+     */
+    internal function vendor(const string& $name, const Repo& $repo, int64? $by, bool $claim) : result<Vendor, nexus::Problem>
+    {
+        Vendor? $found = try $this->vendors->find()->where(VendorTable::$name == $name)->first();
+        if ($found != null) {
+            Vendor $v = guard $found;
+            if ($v->githubOwnerId != $repo->ownerId) {
+                return .error(.forbidden("the vendor {$name} belongs to the GitHub owner {$v->githubOwner}"));
+            }
+            return .ok($v);
+        }
+        if ($name != str::lower($repo->owner) && !$claim) {
+            return .error(.forbidden("the vendor {$name} is not {$repo->owner}'s name on GitHub; an admin of {$repo->owner} has to claim it"));
+        }
+        Vendor $v = Vendor($name: $name, $githubOwner: $repo->owner);
+        $v->githubOwnerId = $repo->ownerId;
+        $v->claimedBy = $by;
+        Vendor $made = try $this->vendors->create($v);
+        return .ok($made);
+    }
+
+    internal const function most() : int64
+    {
+        return ($this->config->archiveMb as int64) * 1024 * 1024;
+    }
+}
+
+/**
+ * A GitHub owner or repository name: letters, digits, `.`, `_`, `-`.
+ */
+internal function plain(const string& $s) : bool
+{
+    if ($s->empty() || $s->size() > 100 || $s == '.' || $s == '..') {
+        return false;
+    }
+    usize $i = 0;
+    while ($i < $s->size()) {
+        uint8 $c = $s->byte($i);
+        bool $ok = ($c >= 0x61 && $c <= 0x7A) || ($c >= 0x41 && $c <= 0x5A) || ($c >= 0x30 && $c <= 0x39) || $c == 0x2E || $c == 0x5F || $c == 0x2D;
+        if (!$ok) {
+            return false;
+        }
+        $i++;
+    }
+    return true;
+}
+
+/**
+ * Members that are not packages: examples, tests, fixtures.
+ */
+internal function skipped(const string& $member) : bool
+{
+    array<string> $words = ['example', 'examples', 'test', 'tests', 'fixtures', 'bench', 'benches'];
+    foreach (str::split($member, '/') as $piece) {
+        string $s = string($piece);
+        foreach ($words as const &$w) {
+            if ($s == $w) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * At most `$most` bytes of `$s`, cut at a character boundary.
+ */
+internal function cut(const string& $s, usize $most) : string
+{
+    if ($s->size() <= $most) {
+        return $s;
+    }
+    return string($s->sub(0, str::boundary($s, $most)));
+}

@@ -1,0 +1,30 @@
+namespace Pack::Tasks;
+
+use Pack::Services::ImportService;
+
+/**
+ * Performs one import run. Runs over the same repository wait for each other.
+ */
+public struct ImportRepo : nexus::work::Task
+{
+    public int64 $run;
+    public int64 $repo;
+
+    public function handle(nexus::Payload& $payload) : status<nexus::work::Failure>
+    {
+        guard $payload->get<ImportService>()->perform($this->run) else ($p) {
+            return .error(nexus::work::Failure::of($p));
+        };
+        return .ok;
+    }
+
+    public const function tries() : int64
+    {
+        return 2;
+    }
+
+    public const function exclusive() : nexus::work::Exclusive
+    {
+        return .running("repo:{$this->repo}");
+    }
+}

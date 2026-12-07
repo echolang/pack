@@ -1,0 +1,42 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * Somebody who signed in to pack with GitHub.
+ */
+#[carbon::model: 'users']
+public class User : carbon::Model<User, UserRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    /**
+     * GitHub's numeric id: it stays when the login is renamed.
+     */
+    public int64 $githubId = 0;
+
+    public string $login;
+
+    public string $name = '';
+
+    public string $avatarUrl = '';
+
+    /**
+     * The GitHub OAuth token, sealed with PACK_KEY; empty until the first sign-in.
+     */
+    public string $githubToken = '';
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

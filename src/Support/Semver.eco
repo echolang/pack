@@ -1,0 +1,126 @@
+namespace Pack::Support;
+
+/**
+ * A semver version read from a git tag the way epm reads one: an optional leading `v`, then
+ * `major.minor.patch`, an optional `-pre` and an optional `+build` that is dropped.
+ */
+public struct Semver
+{
+    public int64 $major = 0;
+    public int64 $minor = 0;
+    public int64 $patch = 0;
+    public string $pre = '';
+
+    /**
+     * The version of `$tag`, or null when the tag is not a version.
+     */
+    public static function parse(const string& $tag) : Semver?
+    {
+        string $text = $tag;
+        if ($text->starts('v') || $text->starts('V')) {
+            $text = string($text->sub(1, $text->size() - 1));
+        }
+        usize $plus = $text->find('+');
+        if ($plus < $text->size()) {
+            $text = string($text->sub(0, $plus));
+        }
+        string $pre = '';
+        usize $dash = $text->find('-');
+        if ($dash < $text->size()) {
+            $pre = string($text->sub($dash + 1, $text->size() - $dash - 1));
+            $text = string($text->sub(0, $dash));
+            if ($pre->empty()) {
+                return null;
+            }
+        }
+        array<string> $parts = [];
+        foreach (str::split($text, '.') as $piece) {
+            $parts[] = string($piece);
+        }
+        if ($parts->count() != 3) {
+            return null;
+        }
+        int64 $major = guard number($parts[0]) else { return null; };
+        int64 $minor = guard number($parts[1]) else { return null; };
+        int64 $patch = guard number($parts[2]) else { return null; };
+        return Semver($major: $major, $minor: $minor, $patch: $patch, $pre: $pre);
+    }
+
+    public const function stable() : bool
+    {
+        return $this->pre->empty();
+    }
+
+    /**
+     * Whether this version sorts before `$other`: by number, and a pre-release before its release.
+     */
+    public const function before(const Semver& $other) : bool
+    {
+        if ($this->major != $other->major) {
+            return $this->major < $other->major;
+        }
+        if ($this->minor != $other->minor) {
+            return $this->minor < $other->minor;
+        }
+        if ($this->patch != $other->patch) {
+            return $this->patch < $other->patch;
+        }
+        if ($this->pre == $other->pre) {
+            return false;
+        }
+        if ($this->pre->empty()) {
+            return false;
+        }
+        if ($other->pre->empty()) {
+            return true;
+        }
+        return $this->pre < $other->pre;
+    }
+
+    /**
+     * Oldest first, for `sort(by:)`.
+     */
+    public static function order(const Semver& $a, const Semver& $b) : ordering
+    {
+        if ($a->before($b)) {
+            return .less;
+        }
+        if ($b->before($a)) {
+            return .greater;
+        }
+        return .equal;
+    }
+
+    /**
+     * `1.2.3` or `1.2.3-beta.1`, without the `v`.
+     */
+    public const function text() : string
+    {
+        if ($this->pre->empty()) {
+            return "{$this->major}.{$this->minor}.{$this->patch}";
+        }
+        return "{$this->major}.{$this->minor}.{$this->patch}-{$this->pre}";
+    }
+}
+
+/**
+ * A run of decimal digits as a number, without a sign or a leading zero (except `0` itself).
+ */
+internal function number(const string& $digits) : int64?
+{
+    if ($digits->empty() || $digits->size() > 18) {
+        return null;
+    }
+    if ($digits->size() > 1 && $digits->starts('0')) {
+        return null;
+    }
+    usize $i = 0;
+    while ($i < $digits->size()) {
+        uint8 $c = $digits->byte($i);
+        if ($c < 0x30 || $c > 0x39) {
+            return null;
+        }
+        $i++;
+    }
+    return str::int($digits);
+}

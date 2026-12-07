@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `POST /api/v1/unabandon/{name}`: takes the abandonment back.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class UnabandonPackage : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return $payload->get<RegistryService>()->abandon($me, $rest, Pack::Inputs::Abandon(), false);
+    }
+}

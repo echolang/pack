@@ -1,0 +1,14 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::RegistryService;
+
+/**
+ * `GET /api/v1/overview`: the registry in numbers, for the home page.
+ */
+public class Overview : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->overview();
+    }
+}

@@ -1,0 +1,251 @@
+namespace epack;
+
+use command;
+use std::io;
+
+public function dispatch(const App& $app, const command::Parsed& $cli) : int32
+{
+    string $url = packUrl($cli->value($app->repository));
+    Pack $pack = Pack($url: $url, $token: tokenFor($url));
+    int32 $id = $cli->command->id;
+    if ($id == $app->login->id) {
+        return login($pack, $cli->value($app->token));
+    }
+    if ($id == $app->logout->id) {
+        guard saveToken($url, '') else ($e) {
+            io::eprintln("epack: {$e}");
+            return 1;
+        };
+        io::println("forgot the token for {$url}");
+        return 0;
+    }
+    if ($id == $app->whoami->id) {
+        return whoami($pack);
+    }
+    if ($id == $app->publish->id) {
+        return publish($pack, $cli->value($app->module), $cli->value($app->tag), $cli->value($app->only), $cli->stated($app->dryRun), $cli->stated($app->noWait));
+    }
+    if ($id == $app->sync->id) {
+        return sync($pack, $cli->positionals[0]);
+    }
+    if ($id == $app->yank->id) {
+        return yank($pack, $cli->positionals[0], $cli->positionals[1], $cli->value($app->reason), true);
+    }
+    if ($id == $app->unyank->id) {
+        return yank($pack, $cli->positionals[0], $cli->positionals[1], '', false);
+    }
+    if ($id == $app->info->id) {
+        return info($pack, $cli->positionals[0]);
+    }
+    if ($id == $app->search->id) {
+        return search($pack, $cli->positionals[0]);
+    }
+    io::eprintln('epack: name a command; epack --help lists them');
+    return 1;
+}
+
+internal function fail(const Failure& $f) : int32
+{
+    io::eprintln("epack: {$f}");
+    if ($f->status == 401) {
+        io::eprintln('epack: make a token at /tokens on the web, then: epack login');
+    }
+    return 1;
+}
+
+internal function login(Pack $pack, const string& $given) : int32
+{
+    string $token = str::trim($given);
+    if ($token->empty()) {
+        io::print("API token for {$pack->url} (make one at {$pack->url}/tokens): ");
+        string? $line = io::readline();
+        $token = str::trim($line ?? '');
+    }
+    if (!$token->starts('pack_')) {
+        io::eprintln('epack: a pack API token starts with pack_');
+        return 1;
+    }
+    Pack $trying = Pack($url: $pack->url, $token: $token);
+    json::Value $me = guard $trying->get('/api/v1/me') else ($f) {
+        return fail($f);
+    };
+    guard saveToken($pack->url, $token) else ($e) {
+        io::eprintln("epack: {$e}");
+        return 1;
+    };
+    string $login = text($me, 'login');
+    io::println("signed in to {$pack->url} as {$login}");
+    return 0;
+}
+
+internal function whoami(Pack $pack) : int32
+{
+    if ($pack->token->empty()) {
+        io::eprintln("epack: no token for {$pack->url}; epack login, or set PACK_TOKEN");
+        return 1;
+    }
+    json::Value $me = guard $pack->get('/api/v1/me') else ($f) {
+        return fail($f);
+    };
+    string $login = text($me, 'login');
+    io::println("{$login} on {$pack->url}");
+    return 0;
+}
+
+internal function publish(Pack $pack, const string& $dir, const string& $tag, const string& $only, bool $dry, bool $noWait) : int32
+{
+    Checkout $c = guard readCheckout($dir, $tag, $only) else ($e) {
+        io::eprintln("epack: {$e}");
+        return 1;
+    };
+    io::println("{$c->repository} {$c->tag}");
+    foreach ($c->paths as const &$p) {
+        string $shown = $p;
+        if ($shown->empty()) {
+            $shown = '(root)';
+        }
+        io::println("  {$shown}");
+    }
+    if ($dry) {
+        io::println("dry run: nothing sent to {$pack->url}");
+        return 0;
+    }
+    if ($pack->token->empty()) {
+        io::eprintln("epack: no token for {$pack->url}; epack login, or set PACK_TOKEN");
+        return 1;
+    }
+    json::Value $body = json::object();
+    $body['repository'] = json::str("https://github.com/{$c->repository}");
+    $body['tag'] = json::str($c->tag);
+    array<json::Value> $paths = [];
+    foreach ($c->paths as const &$p) {
+        $paths[] = json::str($p);
+    }
+    $body['paths'] = json::arr($paths);
+    json::Value $answer = guard $pack->post('/api/v1/publish', $body) else ($f) {
+        return fail($f);
+    };
+    foreach (list($answer, 'registered') as const &$r) {
+        string $named = $r->asStr() ?? '';
+        io::println("registered {$named}");
+    }
+    json::Value $run = $answer->get('run') ?? json::object();
+    int64 $runId = number($run, 'id');
+    if ($noWait) {
+        io::println("pack reads the tag now: {$pack->url}/api/v1/run/{$runId}");
+        return 0;
+    }
+    return wait($pack, $runId);
+}
+
+/**
+ * Waits for the import run `$id` to settle, at most ten minutes, then prints its log.
+ */
+internal function wait(Pack $pack, int64 $id) : int32
+{
+    int64 $tries = 0;
+    while ($tries < 300) {
+        json::Value $run = guard $pack->get("/api/v1/run/{$id}") else ($f) {
+            return fail($f);
+        };
+        string $status = text($run, 'status');
+        if ($status == 'done' || $status == 'failed') {
+            io::print(text($run, 'log'));
+            int64 $added = number($run, 'added');
+            if ($status == 'failed') {
+                io::eprintln('epack: pack could not read the tag');
+                return 1;
+            }
+            if ($added == 0) {
+                io::println('nothing new: pack already lists that version');
+            } else {
+                io::println("published {$added} version(s)");
+            }
+            return 0;
+        }
+        std::thread::sleep(2000 as usize);
+        $tries++;
+    }
+    io::eprintln("epack: still reading after ten minutes; see {$pack->url}/api/v1/run/{$id}");
+    return 1;
+}
+
+internal function sync(Pack $pack, const string& $name) : int32
+{
+    json::Value $answer = guard $pack->post("/api/v1/sync/{$name}", json::object()) else ($f) {
+        return fail($f);
+    };
+    json::Value $run = $answer->get('run') ?? json::object();
+    return wait($pack, number($run, 'id'));
+}
+
+internal function yank(Pack $pack, const string& $name, const string& $version, const string& $reason, bool $on) : int32
+{
+    json::Value $body = json::object();
+    $body['version'] = json::str($version);
+    $body['reason'] = json::str($reason);
+    string $verb = 'unyank';
+    if ($on) {
+        $verb = 'yank';
+    }
+    guard $pack->post("/api/v1/{$verb}/{$name}", $body) else ($f) {
+        return fail($f);
+    };
+    if ($on) {
+        io::println("yanked {$name} {$version}: new resolves skip it");
+    } else {
+        io::println("{$name} {$version} is back");
+    }
+    return 0;
+}
+
+internal function info(Pack $pack, const string& $name) : int32
+{
+    json::Value $p = guard $pack->get("/api/v1/package/{$name}") else ($f) {
+        return fail($f);
+    };
+    string $name2 = text($p, 'name');
+    string $latest = text($p, 'version');
+    io::println("{$name2} {$latest}");
+    string $description = text($p, 'description');
+    if (!$description->empty()) {
+        io::println($description);
+    }
+    string $repo = text($p, 'repository');
+    int64 $downloads = number($p, 'downloads');
+    io::println("{$repo}  {$downloads} downloads");
+    io::println('');
+    foreach (list($p, 'versions') as const &$v) {
+        string $mark = '';
+        if (text($v, 'yanked') == 'true') {
+            string $why = text($v, 'yanked_reason');
+            $mark = "  yanked {$why}";
+        }
+        string $rev = text($v, 'rev');
+        string $short = string($rev->sub(0, 12));
+        string $tree = text($v, 'tree_sha256');
+        string $version = text($v, 'version');
+        io::println("  {$version:<12} {$short}  tree {$tree}{$mark}");
+    }
+    return 0;
+}
+
+internal function search(Pack $pack, const string& $q) : int32
+{
+    string $query = curl::escape($q);
+    json::Value $found = guard $pack->get("/api/v1/search?q={$query}") else ($f) {
+        return fail($f);
+    };
+    array<json::Value> $results = list($found, 'results');
+    if ($results->count() == 0) {
+        io::println("nothing matches {$q}");
+        return 0;
+    }
+    foreach ($results as const &$r) {
+        string $named = text($r, 'name');
+        string $version = text($r, 'version');
+        string $about = text($r, 'description');
+        io::println("{$named:<40} {$version:<10} {$about}");
+    }
+    return 0;
+}

@@ -1,0 +1,35 @@
+namespace Pack::Actions::Repository;
+
+use Pack::Services::PackageService;
+
+/**
+ * `GET /dl/{name}/{version}`: counts the download and sends the client on to GitHub's tarball of
+ * the version's commit. pack never keeps an archive itself.
+ */
+public class Download : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : result<nexus::Response, nexus::Problem>
+    {
+        usize $slash = $rest->size();
+        usize $i = 0;
+        while ($i < $rest->size()) {
+            uint8 $c = $rest->byte($i);
+            if ($c == 0x2F) {
+                $slash = $i;
+            }
+            $i++;
+        }
+        if ($slash >= $rest->size()) {
+            return .error(.notFound('the version'));
+        }
+        string $name = string($rest->sub(0, $slash));
+        string $version = string($rest->sub($slash + 1, $rest->size() - $slash - 1));
+        string? $found = try $payload->get<PackageService>()->download($name, $version);
+        string $url = guard $found else {
+            return .error(.notFound("{$name} {$version}"));
+        };
+        nexus::Response $r = nexus::Response(redirect: $url);
+        $r->header('Cache-Control', 'no-store');
+        return .ok($r);
+    }
+}

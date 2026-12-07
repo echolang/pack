@@ -1,0 +1,79 @@
+namespace epack;
+
+use std::env;
+
+/**
+ * Where tokens are kept: `~/.config/echo/epack.json` (or under XDG_CONFIG_HOME), one per pack, readable
+ * only by you.
+ */
+public function savedFile() : string
+{
+    string $base = string(env::var('XDG_CONFIG_HOME') ?? '');
+    if ($base->empty()) {
+        string $home = string(env::var('HOME') ?? '.');
+        $base = "{$home}/.config";
+    }
+    return "{$base}/echo/epack.json";
+}
+
+/**
+ * The pack to talk to: `--repository`, then PACK_URL, then pack.echoc.dev; never with a trailing
+ * slash.
+ */
+public function packUrl(const string& $given) : string
+{
+    string $url = $given;
+    if ($url->empty()) {
+        $url = string(env::var('PACK_URL') ?? '');
+    }
+    if ($url->empty()) {
+        $url = 'https://pack.echoc.dev';
+    }
+    while ($url->ends('/')) {
+        $url = string($url->sub(0, $url->size() - 1));
+    }
+    return $url;
+}
+
+/**
+ * The token for `$url`: PACK_TOKEN, then the saved one, then none.
+ */
+public function tokenFor(const string& $url) : string
+{
+    string $env = string(env::var('PACK_TOKEN') ?? '');
+    if (!$env->empty()) {
+        return $env;
+    }
+    json::Value $doc = json::parse(std::fs::readfile(savedFile())->or('{}'))->or(json::object());
+    json::Value $tokens = $doc->get('tokens') ?? json::object();
+    return text($tokens, $url);
+}
+
+/**
+ * Keeps `$token` for `$url`, or forgets it when `$token` is empty.
+ */
+public function saveToken(const string& $url, const string& $token) : status<string>
+{
+    string $file = savedFile();
+    json::Value $doc = json::parse(std::fs::readfile($file)->or('{}'))->or(json::object());
+    json::Value $tokens = $doc->get('tokens') ?? json::object();
+    json::Value $kept = json::object();
+    foreach ($tokens->keys() as const &$k) {
+        if ($k != $url) {
+            $kept[$k] = json::str(text($tokens, $k));
+        }
+    }
+    if (!$token->empty()) {
+        $kept[$url] = json::str($token);
+    }
+    $doc['tokens'] = $kept;
+    std::fs::path $dir = std::fs::path($file)->dirname();
+    guard std::fs::mkdir($dir, recursive: true) else ($e) {
+        return .error("{$dir}: {$e}");
+    };
+    // 0600: only you read it
+    guard std::fs::writefile($file, json::pretty($doc), perms: std::fs::fileperms(384 as uint32)) else ($e) {
+        return .error("{$file}: {$e}");
+    };
+    return .ok;
+}

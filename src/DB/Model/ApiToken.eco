@@ -1,0 +1,56 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * A token for epack and CI: `pack_` and 40 characters, kept only as its SHA-256.
+ */
+#[carbon::model: 'api_tokens']
+public class ApiToken : carbon::Model<ApiToken, ApiTokenRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public int64 $userId = 0;
+
+    public string $name;
+
+    public string $tokenHash;
+
+    /**
+     * The last four characters, so a person can tell their tokens apart.
+     */
+    public string $hint;
+
+    /**
+     * Space separated: `publish`, `sync`, `yank`.
+     */
+    public string $scopes;
+
+    public time::timestamp? $lastUsedAt = null;
+
+    public time::timestamp? $expiresAt = null;
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+
+    public const function allows(const string& $scope) : bool
+    {
+        foreach (str::split($this->scopes, ' ') as const &$s) {
+            if ($s == $scope) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

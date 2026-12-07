@@ -1,0 +1,80 @@
+namespace Pack::Commands;
+
+use std::io;
+use Pack::DB::Model::{ImportRun, Package};
+use Pack::GitHub::Repo;
+use Pack::Services::{ImportService, RepoRef, Registration};
+
+/**
+ * `import <repository> [--path <dir>] [--name <name>] [--members]`: registers a package without
+ * asking anybody's permission and reads its tags right away. For whoever runs pack, to seed it.
+ */
+public class Import : nexus::Command
+{
+    public const function name() : string
+    {
+        return 'import';
+    }
+
+    public const function summary() : string
+    {
+        return 'register a GitHub repository as a package and read its version tags';
+    }
+
+    public const function options() : array<nexus::CommandOption>
+    {
+        array<nexus::CommandOption> $out = [];
+        $out[] = nexus::CommandOption(value: 'repository', '<url>', 'https://github.com/owner/repo or owner/repo');
+        $out[] = nexus::CommandOption(value: 'path', '<dir>', 'the package directory in the repository', '');
+        $out[] = nexus::CommandOption(value: 'name', '<name>', 'the package name, owner/repo[/dir] by default', '');
+        $out[] = nexus::CommandOption(flag: 'members', 'register the workspace members as packages too');
+        return $out;
+    }
+
+    public function run(nexus::Invocation& $in) : int32
+    {
+        $kernel = guard $in->kernel() else {
+            return 1;
+        };
+        RepoRef $ref = guard ImportService::locate($in->value('repository')) else {
+            io::eprintln('import: name a GitHub repository, like https://github.com/echopack/calendar');
+            return 1;
+        };
+        nexus::Payload $payload = $kernel->background('command', 'import');
+        ImportService $imports = $payload->get<ImportService>();
+        int32 $code = Import::go($imports, $ref, $in->value('path'), $in->value('name'), $in->flag('members'));
+        nexus::Kernel::finish($payload);
+        return $code;
+    }
+
+    internal static function go(ImportService $imports, const RepoRef& $ref, const string& $path, const string& $name, bool $members) : int32
+    {
+        Repo $repo = guard $imports->read($ref) else ($p) {
+            io::eprintln("import: {$p->detail(nexus::Mode::dev)}");
+            return 1;
+        };
+        Registration $reg = Registration($repository: "{$ref->owner}/{$ref->name}", $path: $path, $name: $name, $members: $members);
+        result<Package, nexus::Problem> $made = $imports->register($reg, $repo, null, true);
+        if ($made->failed()) {
+            string $why = $made->failure()->detail(nexus::Mode::dev);
+            io::println("import: {$why}; reading its tags anyway");
+        } else {
+            string $named = $made->unwrap()->name;
+            io::println("registered {$named}");
+        }
+        ImportRun $run = guard $imports->queue($repo->id, 'register', '', $members, null) else ($p) {
+            io::eprintln("import: {$p->detail(nexus::Mode::dev)}");
+            return 1;
+        };
+        ImportRun $done = guard $imports->perform($run->id) else ($p) {
+            io::eprintln("import: {$p->detail(nexus::Mode::dev)}");
+            return 1;
+        };
+        io::print($done->log);
+        io::println("{$done->status}: {$done->added} version(s) added");
+        if ($done->status != 'done') {
+            return 1;
+        }
+        return 0;
+    }
+}

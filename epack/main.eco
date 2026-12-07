@@ -1,0 +1,30 @@
+/*
+ * epack <command> [args]
+ */
+
+use command;
+use std::env;
+use std::io;
+
+epack::App $app = epack::App();
+command::Outcome $r = $app->cmd->parse(env::argv());
+
+if ($r->error != null) {
+    command::Error $e = $r->error ?? .noCommand;
+    command::CLIContext $err = .from($r->parsed, $app->cmd, .stderr);
+    $err->print(command::renderError($e, $app->cmd, $r->parsed, $err));
+    env::exit(1);
+}
+
+if ($r->parsed->wantsVersion) {
+    io::println(command::renderVersion($app->cmd));
+    env::exit(0);
+}
+
+if ($r->parsed->wantsHelp) {
+    command::CLIContext $out = .from($r->parsed, $app->cmd, .stdout);
+    $out->print(command::renderHelp($app->cmd, $r->parsed, $out));
+    env::exit(0);
+}
+
+env::exit(epack::dispatch($app, $r->parsed));

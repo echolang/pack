@@ -1,0 +1,65 @@
+name: Publish to pack
+description: Tell pack (pack.echoc.dev) about the version tag this workflow runs on
+author: echopack
+
+branding:
+  icon: package
+  color: purple
+
+inputs:
+  token:
+    description: A pack API token with the publish scope (make one at https://pack.echoc.dev/tokens and keep it as a secret)
+    required: true
+  tag:
+    description: The tag to publish. Defaults to the tag the workflow runs on.
+    required: false
+    default: ""
+  only:
+    description: Publish only this package directory, relative to the module
+    required: false
+    default: ""
+  directory:
+    description: The directory holding module.eco
+    required: false
+    default: "."
+  repository:
+    description: The pack to publish to
+    required: false
+    default: https://pack.echoc.dev
+  echo-version:
+    description: The Echo release that builds epack
+    required: false
+    default: latest
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Echo
+      uses: echolang/setup-echo@v1
+      with:
+        version: ${{ inputs.echo-version }}
+
+    - name: Build epack
+      shell: bash
+      working-directory: ${{ github.action_path }}/../epack
+      run: |
+        epm install
+        echoc build -o "$RUNNER_TEMP/epack"
+
+    - name: Publish
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        PACK_TOKEN: ${{ inputs.token }}
+        PACK_URL: ${{ inputs.repository }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_ONLY: ${{ inputs.only }}
+      run: |
+        tag="$INPUT_TAG"
+        if [ -z "$tag" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          tag="$GITHUB_REF_NAME"
+        fi
+        args=()
+        [ -n "$tag" ] && args+=(--tag "$tag")
+        [ -n "$INPUT_ONLY" ] && args+=(--only "$INPUT_ONLY")
+        "$RUNNER_TEMP/epack" publish "${args[@]}"

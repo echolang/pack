@@ -1,0 +1,56 @@
+namespace Pack::Middleware;
+
+use Pack::DB::Model::{UserRepository};
+use Pack::Services::TokenService;
+use Pack::Types::Caller;
+
+/**
+ * Lets only signed in people through, with a web session or a `pack_` API token, and leaves them as
+ * a `Caller`.
+ */
+public class RequireUser : nexus::Middleware
+{
+    private nexus::auth::Guards $guards;
+    private UserRepository $users;
+    private TokenService $tokens;
+
+    public constructor(nexus::auth::Guards $guards, UserRepository $users, TokenService $tokens)
+    {
+        $this->guards = $guards;
+        $this->users = $users;
+        $this->tokens = $tokens;
+    }
+
+    public function handle(nexus::Payload& $payload, nexus::Next $next) : nexus::Response
+    {
+        string $auth = $payload->request->header('Authorization') ?? '';
+        if ($auth->starts('Bearer pack_')) {
+            string $plain = string($auth->sub(7, $auth->size() - 7));
+            result<Caller?, nexus::Problem> $found = $this->tokens->caller($plain);
+            Caller? $c = guard $found else ($p) {
+                return $payload->fail($p);
+            };
+            Caller $caller = guard $c else {
+                return $payload->fail(.unauthorized('the API token is unknown, expired or revoked', $reason: 'token_unknown'));
+            };
+            $payload->put<Caller>($caller);
+            return $next->run($payload);
+        }
+        $id = guard $this->guards->demand($payload) else ($r) {
+            return $r;
+        };
+        int64 $key = guard str::int($id->subject) else {
+            return $payload->fail(.unauthorized('this needs a signed in user', $reason: 'user_required'));
+        };
+        $loaded = guard $this->users->find()->get($key) else ($e) {
+            return $payload->fail(nexus::carbon::Problems::of($e));
+        };
+        $user = guard $loaded else {
+            return $payload->fail(.unauthorized('the account is gone', $reason: 'account_gone'));
+        };
+        Caller $caller = Caller($user);
+        $caller->session = $id;
+        $payload->put<Caller>($caller);
+        return $next->run($payload);
+    }
+}

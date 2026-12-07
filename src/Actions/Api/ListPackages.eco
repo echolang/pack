@@ -1,0 +1,15 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/packages?sort=popular|recent`: a page of every package.
+ */
+public class ListPackages : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, nexus::QueryOf<Pack::Inputs::Listing> $q) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->list($q->value->sort, $q->value->page);
+    }
+}

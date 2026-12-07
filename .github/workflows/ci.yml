@@ -1,0 +1,94 @@
+# The unit tests and a release build on every push and pull request; on master, a green test job
+# then packs the Dockerfile's image and releases it on the ClanCats Harbor as pack.echoc.dev.
+# `harbor push-image` waits for the release: one that never gets ready is rolled back by Harbor, and
+# the job fails with its reason.
+#
+# Needs the repository secret HARBOR_TOKEN: a write key of the workspace. pack's own settings
+# (NEXUS_DATABASE_URL, NEXUS_AUTH_KEY, PACK_KEY, the GitHub OAuth app, see docs/deploy.md) are
+# secrets of the workspace on Harbor, not of this repository.
+
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ECHO_VERSION: v0.17.0
+  HARBOR_API: https://harbor.clancats.io
+  HARBOR_WORKSPACE: pack.echoc.dev
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: echolang/setup-echo@v1
+        with:
+          version: ${{ env.ECHO_VERSION }}
+
+      - name: libcurl
+        run: sudo apt-get install -y -qq libcurl4-openssl-dev
+
+      - name: Dependencies
+        run: epm install
+
+      # .nexus/, .carbon/ and the embedded UI are committed, so no hook and no npm
+      - name: Tests
+        run: echoc test --no-hooks --target unit
+
+      - name: Build
+        run: echoc build --release --no-hooks
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Harbor runs one rollout per workspace at a time
+    concurrency:
+      group: deploy-pack
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: echolang/setup-echo@v1
+        with:
+          version: ${{ env.ECHO_VERSION }}
+          install-clang: false
+
+      # the image build takes vendor/ from the context
+      - name: Dependencies
+        run: epm install
+
+      # Harbor's nodes are amd64, like this runner
+      - name: Image
+        run: |
+          docker buildx build --platform linux/amd64 -t "pack:$GITHUB_SHA" --load .
+          docker save "pack:$GITHUB_SHA" -o app.tar
+
+      - name: Harbor CLI
+        run: |
+          curl -fsSL "$HARBOR_API/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Release
+        env:
+          HARBOR_TOKEN: ${{ secrets.HARBOR_TOKEN }}
+        run: harbor push-image app.tar "$HARBOR_WORKSPACE"
+
+      - name: Live
+        run: |
+          curl -fsS "https://$HARBOR_WORKSPACE/api/health"
+          echo "\`${GITHUB_SHA:0:9}\` is live on https://$HARBOR_WORKSPACE." >> "$GITHUB_STEP_SUMMARY"

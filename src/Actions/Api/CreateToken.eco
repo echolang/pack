@@ -1,0 +1,20 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `POST /api/v1/tokens`: a new API token, shown once.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class CreateToken : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, nexus::Body<Pack::Inputs::NewToken> $in) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        if ($me->token) {
+            return .error(.forbidden('tokens are managed on the web'));
+        }
+        return $payload->get<TokenService>()->create($me->user, $in->value->name, $in->value->scopes, $in->value->days);
+    }
+}

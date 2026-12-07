@@ -1,0 +1,134 @@
+namespace Pack::Ingest;
+
+use Pack::Support::Jsons;
+
+/**
+ * What pack keeps of a package's module.eco, read through `echoc build -p manifest`, which only
+ * parses and never runs a hook or builds anything.
+ */
+public struct Manifest
+{
+    public string $module = '';
+    public string $version = '';
+    public string $description = '';
+    public string $license = '';
+    public string $keywords = '';
+
+    /**
+     * The compiler range from `#[epm::echoc:]`.
+     */
+    public string $echoc = '';
+
+    /**
+     * The `requires` array of the protocol.
+     */
+    public json::Value $requires = json::arr();
+
+    /**
+     * The workspace members' directories, relative to the module.
+     */
+    public array<string> $members = [];
+
+    /**
+     * Reads `$dir/module.eco` with the compiler at `$echoc`.
+     */
+    public static function read(const string& $echoc, const string& $dir) : result<Manifest, string>
+    {
+        string $file = "{$dir}/module.eco";
+        bool $there = std::fs::exists($file)->or(false);
+        if (!$there) {
+            return .error('there is no module.eco');
+        }
+        array<string> $args = ['build', '-p', 'manifest', '-m', $file];
+        std::process::output $o = guard std::process::command($echoc, $args)->output() else ($e) {
+            return .error("running {$echoc}: {$e}");
+        };
+        if (!$o->status->success()) {
+            return .error("module.eco does not parse: {$o->stderr}");
+        }
+        json::Value $doc = guard json::parse($o->stdout) else ($e) {
+            return .error("echoc printed no manifest: {$e->message()}");
+        };
+        if ($doc->isArray()) {
+            json::Value $first = guard $doc->at(0) else {
+                return .error('echoc printed an empty manifest list');
+            };
+            return .ok(Manifest::from($first));
+        }
+        return .ok(Manifest::from($doc));
+    }
+
+    /**
+     * The manifest from echoc's JSON.
+     */
+    public static function from(const json::Value& $doc) : Manifest
+    {
+        Manifest $m = Manifest();
+        $m->module = Jsons::str($doc, 'name');
+        $m->version = Jsons::str($doc, 'version');
+        foreach (Jsons::list($doc, 'tools') as const &$t) {
+            if (Jsons::str($t, 'namespace') != 'epm') {
+                continue;
+            }
+            json::Value $value = $t->get('value') ?? json::object();
+            string $text = Jsons::str($value, 'text');
+            string $name = Jsons::str($t, 'name');
+            if ($name == 'description') {
+                $m->description = $text;
+            } else if ($name == 'license') {
+                $m->license = $text;
+            } else if ($name == 'echoc') {
+                $m->echoc = $text;
+            } else if ($name == 'keywords') {
+                array<string> $words = [];
+                foreach (Jsons::list($value, 'items') as const &$w) {
+                    $words[] = Jsons::str($w, 'text');
+                }
+                $m->keywords = str::join($words, ' ');
+            }
+        }
+        array<json::Value> $requires = [];
+        foreach (Jsons::list($doc, 'requires') as const &$r) {
+            json::Value $o = json::object();
+            $o['name'] = json::str(Jsons::str($r, 'name'));
+            $o['version'] = json::str(Jsons::str($r, 'version', '*'));
+            // epm takes a git source or none: a requirement pinned to a repository of the
+            // publisher's own resolves through the consumer's repositories instead
+            json::Value $source = $r->get('source') ?? json::nil();
+            if (Jsons::str($source, 'kind') == 'git') {
+                $o['source'] = $source;
+            } else {
+                $o['source'] = json::nil();
+            }
+            string $rev = Jsons::str($r, 'rev');
+            if (!$rev->empty()) {
+                $o['rev'] = json::str($rev);
+            }
+            $requires[] = $o;
+        }
+        $m->requires = json::arr($requires);
+        foreach (Jsons::list($doc, 'members') as const &$member) {
+            $m->members[] = $member->asStr() ?? '';
+        }
+        return $m;
+    }
+}
+
+/**
+ * The README of the directory `$dir`, at most `$most` bytes, empty when there is none.
+ */
+public function readme(const string& $dir, usize $most) : string
+{
+    array<string> $names = ['README.md', 'readme.md', 'Readme.md', 'README.markdown', 'README'];
+    foreach ($names as const &$n) {
+        result<string, std::io::ioerror> $text = std::fs::readfile("{$dir}/{$n}");
+        if ($text->has_value()) {
+            string $found = $text->unwrap();
+            if ($found->size() > $most) {
+                return string($found->sub(0, $most));
+            }
+            return $found;
+        }
+    }
+    return '';
+}

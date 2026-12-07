@@ -1,0 +1,297 @@
+namespace Pack::GitHub;
+
+use Pack::Support::Jsons;
+
+/**
+ * The parts of GitHub pack uses. Tags are read the way `git ls-remote` reads them, over git's own
+ * HTTP protocol, which needs no token and is not counted against the REST API's limits. The REST
+ * calls left are about a person or a repository's details: a call made for a person passes their
+ * OAuth token, anything else pack's own (`PACK_GITHUB_TOKEN`), or none, which GitHub limits to 60
+ * calls an hour.
+ */
+public class GitHub
+{
+    public string $api = 'https://api.github.com';
+    public string $web = 'https://github.com';
+    public string $token = '';
+
+    public constructor(string $token = '')
+    {
+        $this->token = $token;
+    }
+
+    /**
+     * The repository `$owner/$name`, read with `$token` (a person's), or pack's own token when it
+     * is empty.
+     */
+    public function repo(const string& $owner, const string& $name, const string& $token = '') : result<Repo, GitHubError>
+    {
+        json::Value $doc = try $this->send(.get("{$this->api}/repos/{$owner}/{$name}"), $token);
+        Repo $r = Repo($owner: '', $name: '');
+        $r->id = Jsons::int($doc, 'id');
+        $r->name = Jsons::str($doc, 'name');
+        $r->description = Jsons::str($doc, 'description');
+        $r->homepage = Jsons::str($doc, 'homepage');
+        $r->hidden = Jsons::bool($doc, 'private');
+        $r->fork = Jsons::bool($doc, 'fork');
+        json::Value $owned = $doc->get('owner') ?? json::object();
+        $r->owner = Jsons::str($owned, 'login');
+        $r->ownerId = Jsons::int($owned, 'id');
+        $r->ownerType = Jsons::str($owned, 'type', 'User');
+        json::Value $license = $doc->get('license') ?? json::object();
+        $r->license = Jsons::str($license, 'spdx_id');
+        if ($r->license == 'NOASSERTION') {
+            $r->license = '';
+        }
+        foreach (Jsons::list($doc, 'topics') as const &$t) {
+            $r->topics[] = $t->asStr() ?? '';
+        }
+        json::Value $perms = $doc->get('permissions') ?? json::object();
+        $r->push = Jsons::bool($perms, 'push') || Jsons::bool($perms, 'maintain') || Jsons::bool($perms, 'admin');
+        $r->admin = Jsons::bool($perms, 'admin');
+        if ($r->id == 0 || $r->owner->empty()) {
+            return .error(.garbled('the repository has no id or owner'));
+        }
+        return .ok($r);
+    }
+
+    /**
+     * Every tag of the repository with the commit it names, an annotated tag peeled, in the order
+     * git advertises them. One request over git's HTTP protocol, like `git ls-remote --tags`: no
+     * token, and not counted against the REST API's limits. A repository that is missing or
+     * private is refused with 404.
+     */
+    public function tags(const string& $owner, const string& $name) : result<array<Tag>, GitHubError>
+    {
+        curl::Request $r = .get("{$this->web}/{$owner}/{$name}.git/info/refs?service=git-upload-pack");
+        $r->header('User-Agent', 'pack');
+        $r->timeout(20000);
+        $r->connectTimeout(5000);
+        curl::Response $res = guard curl::send($r) else ($e) {
+            return .error(.unreachable("{$e}"));
+        };
+        // GitHub asks for credentials (401) for a repository it will not show without them
+        if ($res->status == 401 || $res->status == 404) {
+            return .error(.refused(404, "no public repository {$owner}/{$name}"));
+        }
+        if ($res->status != 200) {
+            return .error(.refused($res->status, "listing the tags of {$owner}/{$name}"));
+        }
+        return advertised($res->body);
+    }
+
+    /**
+     * The commit the tag `$tag` points at, an annotated tag peeled.
+     */
+    public function tag(const string& $owner, const string& $name, const string& $tag) : result<Tag, GitHubError>
+    {
+        array<Tag> $all = try $this->tags($owner, $name);
+        foreach ($all as const &$t) {
+            if ($t->name == $tag) {
+                return .ok($t);
+            }
+        }
+        return .error(.refused(404, "{$owner}/{$name} has no tag {$tag}"));
+    }
+
+    /**
+     * Whoever `$token` belongs to.
+     */
+    public function user(const string& $token) : result<Account, GitHubError>
+    {
+        json::Value $doc = try $this->send(.get("{$this->api}/user"), $token);
+        Account $a = Account($login: Jsons::str($doc, 'login'));
+        $a->id = Jsons::int($doc, 'id');
+        $a->name = Jsons::str($doc, 'name');
+        $a->avatarUrl = Jsons::str($doc, 'avatar_url');
+        if ($a->id == 0) {
+            return .error(.garbled('the user has no id'));
+        }
+        return .ok($a);
+    }
+
+    /**
+     * Whether the person `$token` belongs to administers the organization `$org`.
+     */
+    public function administers(const string& $org, const string& $token) : result<bool, GitHubError>
+    {
+        result<json::Value, GitHubError> $got = $this->send(.get("{$this->api}/user/memberships/orgs/{$org}"), $token);
+        json::Value $doc = guard $got else ($e) {
+            // GitHub answers 404 for an organization the person is not a member of
+            bool $outsider = match ($e) {
+                .refused($s, $m) => $s == 404 || $s == 403,
+                .unreachable($d) => false,
+                .garbled($d) => false,
+            };
+            if ($outsider) {
+                return .ok(false);
+            }
+            return .error($e);
+        };
+        return .ok(Jsons::str($doc, 'state') == 'active' && Jsons::str($doc, 'role') == 'admin');
+    }
+
+    /**
+     * Trades the code GitHub's sign-in sent back for the person's token.
+     */
+    public function exchange(const string& $clientId, const string& $secret, const string& $code, const string& $redirect) : result<string, GitHubError>
+    {
+        curl::Query $form = curl::Query();
+        $form->add('client_id', $clientId);
+        $form->add('client_secret', $secret);
+        $form->add('code', $code);
+        $form->add('redirect_uri', $redirect);
+        curl::Request $r = .postForm("{$this->web}/login/oauth/access_token", $form);
+        $r->header('Accept', 'application/json');
+        json::Value $doc = try $this->send($r, '');
+        string $token = Jsons::str($doc, 'access_token');
+        if ($token->empty()) {
+            string $why = Jsons::str($doc, 'error_description', Jsons::str($doc, 'error', 'no token'));
+            return .error(.refused(400, $why));
+        }
+        return .ok($token);
+    }
+
+    /**
+     * Downloads `$url` into the file `$path`, following redirects, refusing more than `$most`
+     * bytes.
+     */
+    public function download(const string& $url, const string& $path, int64 $most) : status<GitHubError>
+    {
+        curl::Request $r = .get($url);
+        $r->header('User-Agent', 'pack');
+        $r->follow(true);
+        $r->maxBytes($most);
+        $r->timeout(120000);
+        $r->connectTimeout(10000);
+        $r->saveTo($path);
+        curl::Response $res = guard curl::send($r) else ($e) {
+            return .error(.unreachable("{$e}"));
+        };
+        if ($res->status != 200) {
+            return .error(.refused($res->status, "downloading {$url}"));
+        }
+        return .ok;
+    }
+
+    internal function send(curl::Request $r, const string& $token) : result<json::Value, GitHubError>
+    {
+        $r->header('Accept', 'application/vnd.github+json');
+        $r->header('X-GitHub-Api-Version', '2022-11-28');
+        $r->header('User-Agent', 'pack');
+        string $bearer = $token;
+        if ($bearer->empty()) {
+            $bearer = $this->token;
+        }
+        if (!$bearer->empty()) {
+            $r->header('Authorization', "Bearer {$bearer}");
+        }
+        $r->timeout(20000);
+        $r->connectTimeout(5000);
+        curl::Response $res = guard curl::send($r) else ($e) {
+            return .error(.unreachable("{$e}"));
+        };
+        if ($res->status < 200 || $res->status >= 300) {
+            json::Value $err = json::parse($res->body)->or(json::object());
+            string $message = Jsons::str($err, 'message');
+            if ($message->empty()) {
+                $message = "status {$res->status}";
+            }
+            return .error(.refused($res->status, $message));
+        }
+        json::Value $doc = guard json::parse($res->body) else ($e) {
+            return .error(.garbled($e->message()));
+        };
+        return .ok($doc);
+    }
+}
+
+/**
+ * The tags in git's ref advertisement `$body`, the answer to `info/refs?service=git-upload-pack`,
+ * each with the commit it names. git sends an annotated tag twice, the tag object first and then
+ * the commit it points at as `refs/tags/<name>^{}`; the commit wins. Lightweight tags name their
+ * commit directly.
+ */
+public function advertised(const string& $body) : result<array<Tag>, GitHubError>
+{
+    array<string> $names = [];
+    map<string, string> $commits = map<string, string>();
+    usize $at = 0;
+    while ($at + 4 <= $body->size()) {
+        usize? $read = pktLength($body, $at);
+        usize $length = guard $read else {
+            return .error(.garbled("no pkt-line length at byte {$at}"));
+        };
+        // a flush packet ends a section
+        if ($length == 0) {
+            $at = $at + 4;
+            continue;
+        }
+        if ($length < 4 || $at + $length > $body->size()) {
+            return .error(.garbled("a pkt-line at byte {$at} runs past the answer"));
+        }
+        string $line = refLine($body, $at + 4, $length - 4);
+        $at = $at + $length;
+        // the `# service=` line and anything else that is not `<sha> <ref>`
+        if ($line->size() < 42 || $line->byte(40) != 0x20) {
+            continue;
+        }
+        string $ref = string($line->sub(41, $line->size() - 41));
+        if (!$ref->starts('refs/tags/')) {
+            continue;
+        }
+        string $name = string($ref->sub(10, $ref->size() - 10));
+        if ($name->ends('^{}')) {
+            $name = string($name->sub(0, $name->size() - 3));
+        }
+        if (!$commits->has($name)) {
+            $names[] = $name;
+        }
+        $commits[$name] = string($line->sub(0, 40));
+    }
+    array<Tag> $out = [];
+    foreach ($names as const &$n) {
+        $out[] = Tag($name: $n, $sha: $commits->at($n));
+    }
+    return .ok($out);
+}
+
+/**
+ * The length of the pkt-line at `$at`: four hex digits that count themselves.
+ */
+internal function pktLength(const string& $body, usize $at) : usize?
+{
+    usize $n = 0;
+    usize $i = $at;
+    while ($i < $at + 4) {
+        uint8 $c = $body->byte($i);
+        usize $digit = 0;
+        if ($c >= 0x30 && $c <= 0x39) {
+            $digit = ($c - 0x30) as usize;
+        } else if ($c >= 0x61 && $c <= 0x66) {
+            $digit = ($c - 0x61 + 10) as usize;
+        } else {
+            return null;
+        }
+        $n = $n * 16 + $digit;
+        $i++;
+    }
+    return $n;
+}
+
+/**
+ * The `$size` bytes at `$at` up to the first NUL (capabilities follow it on the first ref) or
+ * newline.
+ */
+internal function refLine(const string& $body, usize $at, usize $size) : string
+{
+    usize $end = $at;
+    while ($end < $at + $size) {
+        uint8 $c = $body->byte($end);
+        if ($c == 0x00 || $c == 0x0A) {
+            break;
+        }
+        $end++;
+    }
+    return string($body->sub($at, $end - $at));
+}

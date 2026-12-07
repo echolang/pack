@@ -1,0 +1,61 @@
+namespace Pack::Actions::Web;
+
+use Pack::DB::Model::Package;
+use Pack::Services::PackageService;
+use Pack::Web::Static;
+
+/**
+ * Every page of the web UI: the same `index.html`, which routes itself. A package page
+ * (`/packages/{name}`) carries the package's name and description for link previews.
+ */
+public class Page : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : nexus::Response
+    {
+        if ($rest->starts('api/')) {
+            return $payload->fail(.notFound($payload->request->path));
+        }
+        if ($rest->starts('packages/')) {
+            string $name = string($rest->sub(9, $rest->size() - 9));
+            result<Package?, nexus::Problem> $found = $payload->get<PackageService>()->named($name);
+            if ($found->has_value()) {
+                Package? $p = $found->unwrap();
+                if ($p != null) {
+                    Package $pkg = guard $p;
+                    return Static::index("{$pkg->name} · pack", $pkg->description);
+                }
+            }
+        }
+        return Static::index('', 'The Echo package repository: find, install and publish Echo packages.');
+    }
+}
+
+/**
+ * `/`: the UI's home.
+ */
+public class Home : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : nexus::Response
+    {
+        return Static::index('', 'The Echo package repository: find, install and publish Echo packages.');
+    }
+}
+
+/**
+ * A file of the web UI, under `/assets/`, and the few at the root (`/favicon.svg`).
+ */
+public class Asset : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : nexus::Response
+    {
+        return Static::asset($payload, "assets/{$rest}");
+    }
+}
+
+public class Favicon : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : nexus::Response
+    {
+        return Static::asset($payload, 'favicon.svg');
+    }
+}

@@ -1,0 +1,86 @@
+namespace Pack::Support;
+
+/**
+ * The rules a package name follows: two to eight segments separated by `/`, each lowercase
+ * letters, digits, `.`, `_` and `-`, starting with a letter or a digit. The same limit epm keeps.
+ */
+public struct Names
+{
+    public static function valid(const string& $name) : bool
+    {
+        if ($name->empty() || $name->size() > 200) {
+            return false;
+        }
+        usize $segments = 0;
+        foreach (str::split($name, '/') as $piece) {
+            string $s = string($piece);
+            if (!segment($s)) {
+                return false;
+            }
+            $segments++;
+        }
+        return $segments >= 2 && $segments <= 8;
+    }
+
+    /**
+     * The first segment: the vendor.
+     */
+    public static function vendor(const string& $name) : string
+    {
+        usize $slash = $name->find('/');
+        if ($slash >= $name->size()) {
+            return $name;
+        }
+        return string($name->sub(0, $slash));
+    }
+
+    /**
+     * What a package in `$owner/$repo` at `$path` is called unless somebody picks another name.
+     */
+    public static function suggest(const string& $owner, const string& $repo, const string& $path) : string
+    {
+        string $name = str::lower("{$owner}/{$repo}");
+        if (!$path->empty()) {
+            $name->append('/');
+            $name->append(str::lower($path));
+        }
+        return $name;
+    }
+
+    /**
+     * A directory inside a repository: relative, `/`-separated, no `.` or `..` segments.
+     */
+    public static function path(const string& $path) : bool
+    {
+        if ($path->empty()) {
+            return true;
+        }
+        if ($path->size() > 300 || $path->starts('/') || $path->ends('/')) {
+            return false;
+        }
+        foreach (str::split($path, '/') as $piece) {
+            string $s = string($piece);
+            if ($s->empty() || $s == '.' || $s == '..') {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+internal function segment(const string& $s) : bool
+{
+    if ($s->empty() || $s->size() > 64) {
+        return false;
+    }
+    usize $i = 0;
+    while ($i < $s->size()) {
+        uint8 $c = $s->byte($i);
+        bool $alnum = ($c >= 0x61 && $c <= 0x7A) || ($c >= 0x30 && $c <= 0x39);
+        if (!$alnum && ($i == 0 || ($c != 0x2E && $c != 0x5F && $c != 0x2D))) {
+            return false;
+        }
+        $i++;
+    }
+    return true;
+}

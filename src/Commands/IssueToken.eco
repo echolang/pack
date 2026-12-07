@@ -1,0 +1,67 @@
+namespace Pack::Commands;
+
+use std::io;
+use Pack::DB::Model::{User, UserRepository, UserTable};
+use Pack::Services::TokenService;
+
+/**
+ * `token:issue --login <github-login> [--scopes "publish sync yank"] [--name <name>]`: an API token
+ * for somebody who signed in before, for whoever runs pack.
+ */
+public class IssueToken : nexus::Command
+{
+    public const function name() : string
+    {
+        return 'token:issue';
+    }
+
+    public const function summary() : string
+    {
+        return 'issue an API token for a user who signed in before';
+    }
+
+    public const function options() : array<nexus::CommandOption>
+    {
+        array<nexus::CommandOption> $out = [];
+        $out[] = nexus::CommandOption(value: 'login', '<login>', 'their GitHub login');
+        $out[] = nexus::CommandOption(value: 'scopes', '<scopes>', 'space separated: publish sync yank', 'publish sync yank');
+        $out[] = nexus::CommandOption(value: 'name', '<name>', 'what the token is for', 'issued on the command line');
+        return $out;
+    }
+
+    public function run(nexus::Invocation& $in) : int32
+    {
+        $kernel = guard $in->kernel() else {
+            return 1;
+        };
+        nexus::Payload $payload = $kernel->background('command', 'token:issue');
+        int32 $code = IssueToken::go($payload, $in->value('login'), $in->value('scopes'), $in->value('name'));
+        nexus::Kernel::finish($payload);
+        return $code;
+    }
+
+    internal static function go(nexus::Payload& $payload, const string& $login, const string& $scopes, const string& $name) : int32
+    {
+        result<User?, carbon::Error> $found = $payload->get<UserRepository>()->find()->where(UserTable::$login == $login)->first();
+        User? $maybe = guard $found else ($e) {
+            io::eprintln("token:issue: {$e}");
+            return 1;
+        };
+        User $u = guard $maybe else {
+            io::eprintln("token:issue: nobody called {$login} signed in yet");
+            return 1;
+        };
+        array<string> $list = [];
+        foreach (str::split($scopes, ' ') as $s) {
+            if (!string($s)->empty()) {
+                $list[] = string($s);
+            }
+        }
+        json::Value $made = guard $payload->get<TokenService>()->create($u, $name, $list, 0) else ($p) {
+            io::eprintln("token:issue: {$p->detail(nexus::Mode::dev)}");
+            return 1;
+        };
+        io::println(Pack::Support::Jsons::str($made, 'token'));
+        return 0;
+    }
+}

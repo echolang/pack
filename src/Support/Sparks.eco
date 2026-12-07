@@ -1,0 +1,41 @@
+namespace Pack::Support;
+
+/**
+ * Downloads summed per week for the sparklines in the package lists: twelve weeks, oldest first,
+ * the last one ending today.
+ */
+public struct Sparks
+{
+    /**
+     * How many days the twelve weeks cover.
+     */
+    public static function days() : int64
+    {
+        return 84;
+    }
+
+    /**
+     * The twelve weekly sums of `$counts`, where `$daysAgo` holds how many days before today
+     * each count was made (0 is today). Counts from the future or from before the twelve weeks
+     * are left out.
+     */
+    public static function weekly(const array<int64>& $daysAgo, const array<int64>& $counts) : array<int64>
+    {
+        array<int64> $weeks = [];
+        int64 $w = 0;
+        while ($w < 12) {
+            $weeks[] = 0;
+            $w++;
+        }
+        usize $i = 0;
+        while ($i < $daysAgo->count() && $i < $counts->count()) {
+            int64 $ago = $daysAgo[$i];
+            if ($ago >= 0 && $ago < 84) {
+                int64 $slot = 11 - $ago / 7;
+                $weeks[$slot as usize] = $weeks[$slot as usize] + $counts[$i];
+            }
+            $i++;
+        }
+        return $weeks;
+    }
+}

@@ -1,0 +1,83 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * One version of a package: a semver tag of its repository, the commit it points at, and the
+ * hashes epm checks the download against. Nothing but `yanked` ever changes once it is stored.
+ */
+#[carbon::model: 'versions']
+public class Version : carbon::Model<Version, VersionRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public int64 $packageId = 0;
+
+    public string $version;
+
+    public int64 $major = 0;
+
+    public int64 $minor = 0;
+
+    public int64 $patch = 0;
+
+    /**
+     * The pre-release part (`beta.1`), empty for a stable version.
+     */
+    public string $pre = '';
+
+    public string $tag;
+
+    /**
+     * The 40-hex commit the tag pointed at when pack read it.
+     */
+    public string $rev;
+
+    /**
+     * The compiler range from `#[epm::echoc:]`, empty when the package names none.
+     */
+    public string $echoc = '';
+
+    public string $license = '';
+
+    /**
+     * The `requires` array of the protocol, as JSON.
+     */
+    public string $requires = '[]';
+
+    /**
+     * GitHub's tarball of the commit, where `/dl/` redirects to.
+     */
+    public string $codeloadUrl;
+
+    public string $archiveSha256;
+
+    public string $treeSha256;
+
+    public string $path = '';
+
+    public bool $yanked = false;
+
+    public string $yankedReason = '';
+
+    public int64? $publishedBy = null;
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+
+    public const function stable() : bool
+    {
+        return $this->pre->empty();
+    }
+}

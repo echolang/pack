@@ -1,0 +1,29 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100500_create_import_runs']
+public class CreateImportRuns : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('import_runs')
+            ->id()
+            ->bigint('repo_id')
+            ->string('repo', 200)
+            ->string('trigger', 20)
+            ->string('tag', 100, $default: '')
+            ->bool('members', $default: false)
+            ->string('status', 20)
+            ->text('log')
+            ->bigint('added', $default: 0)
+            ->bigint('user_id', $nullable: true)
+            ->datetime('finished_at', $nullable: true)
+            ->timestamps()
+            ->index(['repo_id'])
+            ->index(['user_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('import_runs');
+    }
+}

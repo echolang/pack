@@ -1,0 +1,27 @@
+namespace Pack;
+
+/**
+ * Everything pack is made of, in boot order. `main.eco` runs it; the integration tests boot the
+ * same list.
+ */
+public function extensions() : array<nexus::Extension>
+{
+    array<nexus::Extension> $all = [
+        // the HTTP/1.1 server behind `serve`
+        nexus::http::Extension(),
+
+        // Postgres from NEXUS_DATABASE_URL, a session per request, and `migrate`
+        nexus::carbon::Extension((nexus::carbon::DatabaseConfig $config) => Pack::DB::open($config), Pack::DB::migrations(), grammar: carbon::ddl::Postgres()),
+
+        // bearer tokens: the web UI holds one after signing in with GitHub
+        nexus::auth::Extension('pack', stores: .provided, guards: [nexus::auth::BuiltinGuard::bearer]),
+        nexus::auth::carbon::Extension(),
+
+        // imports wait in the database and run on worker threads
+        nexus::work::Extension(),
+        nexus::work::carbon::Extension(),
+
+        Pack::App(),
+    ];
+    return $all;
+}

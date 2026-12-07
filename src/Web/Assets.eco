@@ -1,0 +1,59 @@
+namespace Pack::Web;
+
+// written by web/scripts/embed.mjs from web/dist; do not edit
+
+/**
+ * The files of the embedded web UI.
+ */
+public struct Assets
+{
+    /**
+     * The file at `$path` (`index.html`, `assets/index-abc.js`), or null.
+     */
+    public static function find(const string& $path) : Asset?
+    {
+        if ($path == 'assets/DownloadsChart-L0V61Ne1.js') {
+            return Asset('assets/DownloadsChart-L0V61Ne1.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/DownloadsChart-L0V61Ne1.js'), std::embed::bytes('../../web/dist/assets/DownloadsChart-L0V61Ne1.js.gz'), '"e4249fa13381457a"');
+        }
+        if ($path == 'assets/Markdown-BZbXCcWs.js') {
+            return Asset('assets/Markdown-BZbXCcWs.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Markdown-BZbXCcWs.js'), std::embed::bytes('../../web/dist/assets/Markdown-BZbXCcWs.js.gz'), '"634d5474fe308588"');
+        }
+        if ($path == 'assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2') {
+            return Asset('assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2'), '', '"2317fa4bb293c9c0"');
+        }
+        if ($path == 'assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2') {
+            return Asset('assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2'), '', '"6894439694946a58"');
+        }
+        if ($path == 'assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2') {
+            return Asset('assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2'), '', '"824f485b5d26e2f2"');
+        }
+        if ($path == 'assets/geist-latin-wght-normal-BgDaEnEv.woff2') {
+            return Asset('assets/geist-latin-wght-normal-BgDaEnEv.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-latin-wght-normal-BgDaEnEv.woff2'), '', '"19f9c92546aa300c"');
+        }
+        if ($path == 'assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2') {
+            return Asset('assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2'), '', '"8fa40e5d24824773"');
+        }
+        if ($path == 'assets/inconsolata-latin-ext-wght-normal-C75G6mlG.woff2') {
+            return Asset('assets/inconsolata-latin-ext-wght-normal-C75G6mlG.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/inconsolata-latin-ext-wght-normal-C75G6mlG.woff2'), '', '"8ca8881c29e485da"');
+        }
+        if ($path == 'assets/inconsolata-latin-wght-normal-DBskYKbm.woff2') {
+            return Asset('assets/inconsolata-latin-wght-normal-DBskYKbm.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/inconsolata-latin-wght-normal-DBskYKbm.woff2'), '', '"4914e68b98699a8f"');
+        }
+        if ($path == 'assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2') {
+            return Asset('assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2'), '', '"775b428c7cc88949"');
+        }
+        if ($path == 'assets/index-BNZNHyVs.js') {
+            return Asset('assets/index-BNZNHyVs.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-BNZNHyVs.js'), std::embed::bytes('../../web/dist/assets/index-BNZNHyVs.js.gz'), '"a5ecc1951ac6da8f"');
+        }
+        if ($path == 'assets/index-DhjLaRXY.css') {
+            return Asset('assets/index-DhjLaRXY.css', 'text/css; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-DhjLaRXY.css'), std::embed::bytes('../../web/dist/assets/index-DhjLaRXY.css.gz'), '"fe7fb0ad8f2dd21a"');
+        }
+        if ($path == 'favicon.svg') {
+            return Asset('favicon.svg', 'image/svg+xml', std::embed::bytes('../../web/dist/favicon.svg'), std::embed::bytes('../../web/dist/favicon.svg.gz'), '"fe2e914d78c90534"');
+        }
+        if ($path == 'index.html') {
+            return Asset('index.html', 'text/html; charset=utf-8', std::embed::bytes('../../web/dist/index.html'), '', '"fc47518df63e9e1a"');
+        }
+        return null;
+    }
+}

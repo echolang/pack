@@ -1,0 +1,104 @@
+namespace Pack::Services;
+
+use std::time;
+use Pack::DB::Model::{ApiToken, ApiTokenRepository, ApiTokenTable, User, UserRepository};
+use Pack::Types::Caller;
+
+/**
+ * API tokens for epack and CI: `pack_` and 40 characters, shown once, kept as a SHA-256.
+ */
+public class TokenService
+{
+    private ApiTokenRepository $tokens;
+    private UserRepository $users;
+
+    public constructor(ApiTokenRepository $tokens, UserRepository $users)
+    {
+        $this->tokens = $tokens;
+        $this->users = $users;
+    }
+
+    /**
+     * Who holds the plain token `$plain`, or null when no live token is it.
+     */
+    public function caller(const string& $plain) : result<Caller?, nexus::Problem>
+    {
+        string $hash = crypto::hex(crypto::sha256($plain));
+        ApiToken? $found = try $this->tokens->find()->where(ApiTokenTable::$tokenHash == $hash)->first();
+        ApiToken $t = guard $found else {
+            return .ok(null);
+        };
+        if ($t->expiresAt != null) {
+            time::timestamp $until = guard $t->expiresAt;
+            if ($until < time::timestamp::now()) {
+                return .ok(null);
+            }
+        }
+        User? $owner = try $this->users->find()->get($t->userId);
+        User $u = guard $owner else {
+            return .ok(null);
+        };
+        try $this->tokens->find()->where(ApiTokenTable::$id == $t->id)->update([ApiTokenTable::$lastUsedAt => hydrahon::fn::now()]);
+        Caller $c = Caller($u);
+        $c->token = true;
+        foreach (str::split($t->scopes, ' ') as $s) {
+            $c->scopes[] = string($s);
+        }
+        return .ok($c);
+    }
+
+    public function list(const User& $me) : result<array<ApiToken>, nexus::Problem>
+    {
+        array<ApiToken> $all = try $this->tokens->find()->where(ApiTokenTable::$userId == $me->id)->order(desc: ApiTokenTable::$id)->get();
+        return .ok($all);
+    }
+
+    /**
+     * A new token; the plain text is in the answer and nowhere else.
+     */
+    public function create(const User& $me, const string& $name, const array<string>& $scopes, int64 $days) : result<json::Value, nexus::Problem>
+    {
+        array<string> $known = ['publish', 'sync', 'yank'];
+        array<string> $kept = [];
+        foreach ($scopes as const &$s) {
+            bool $ok = false;
+            foreach ($known as const &$k) {
+                if ($k == $s) {
+                    $ok = true;
+                }
+            }
+            if (!$ok) {
+                return .error(nexus::Problem::field('scopes', 'scope', 'scopes are publish, sync and yank'));
+            }
+            $kept[] = $s;
+        }
+        if ($kept->count() == 0) {
+            return .error(nexus::Problem::field('scopes', 'required', 'give the token at least one scope'));
+        }
+        uint64 $held = try $this->tokens->find()->where(ApiTokenTable::$userId == $me->id)->count();
+        if ($held >= 50) {
+            return .error(.conflict('fifty tokens is the most one person keeps; revoke one first'));
+        }
+        string $secret = try randomText(30);
+        string $plain = "pack_{$secret}";
+        ApiToken $t = ApiToken($name: $name, $tokenHash: crypto::hex(crypto::sha256($plain)), $hint: string($plain->sub($plain->size() - 4, 4)), $scopes: str::join($kept, ' '));
+        $t->userId = $me->id;
+        if ($days > 0) {
+            $t->expiresAt = time::timestamp::now() + time::duration::hours($days * 24);
+        }
+        ApiToken $made = try $this->tokens->create($t);
+        json::Value $o = Views::token($made);
+        $o['token'] = json::str($plain);
+        return .ok($o);
+    }
+
+    public function revoke(const User& $me, int64 $id) : status<nexus::Problem>
+    {
+        ApiToken? $found = try $this->tokens->find()->where(ApiTokenTable::$id == $id && ApiTokenTable::$userId == $me->id)->first();
+        ApiToken $t = guard $found else {
+            return .error(.notFound('the token'));
+        };
+        try $this->tokens->delete($t);
+        return .ok;
+    }
+}

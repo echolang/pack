@@ -1,0 +1,39 @@
+namespace Pack::DB;
+
+/**
+ * The Postgres database `NEXUS_DATABASE_URL` names, with pack's repositories and the auth and task
+ * tables registered and checked.
+ */
+public function open(const nexus::carbon::DatabaseConfig& $config) : result<carbon::DB, carbon::Error>
+{
+    if ($config->url->empty()) {
+        return .error(.invalid('NEXUS_DATABASE_URL is not set; it looks like postgres://pack:secret@127.0.0.1:5432/pack'));
+    }
+    $pool = try carbon::pgsql::Source::parse($config->url);
+    $db = carbon::DB($pool);
+    try wire($db);
+    return .ok($db);
+}
+
+/**
+ * Registers pack's repositories on `$db` and checks every one, the auth and task tables with them.
+ */
+public function wire(carbon::DB $db) : status<carbon::Error>
+{
+    try Pack::DB::Model::Carbon::register($db);
+    try Pack::DB::Model::Carbon::check($db);
+    try nexus::auth::carbon::Tables::wire($db);
+    try nexus::work::carbon::Tables::wire($db);
+    return .ok;
+}
+
+/**
+ * The auth and task tables' migrations, then pack's, in id order.
+ */
+public function migrations() : array<carbon::migrate::Step>
+{
+    $all = nexus::auth::carbon::Tables::migrations();
+    $all->extend(nexus::work::carbon::Tables::migrations());
+    $all->extend(Pack::DB::Migration::Carbon::migrations());
+    return $all;
+}

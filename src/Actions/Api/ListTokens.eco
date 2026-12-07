@@ -1,0 +1,27 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/tokens`: the caller's API tokens.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class ListTokens : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        if ($me->token) {
+            return .error(.forbidden('tokens are managed on the web'));
+        }
+        array<Pack::DB::Model::ApiToken> $all = try $payload->get<TokenService>()->list($me->user);
+        array<json::Value> $out = [];
+        foreach ($all as const &$t) {
+            $out[] = Views::token($t);
+        }
+        json::Value $o = json::object();
+        $o['tokens'] = json::arr($out);
+        return .ok($o);
+    }
+}

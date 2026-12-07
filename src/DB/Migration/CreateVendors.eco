@@ -1,0 +1,22 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100100_create_vendors']
+public class CreateVendors : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('vendors')
+            ->id()
+            ->string('name', 100, $unique: true)
+            ->string('github_owner', 100)
+            ->bigint('github_owner_id')
+            ->bigint('claimed_by', $nullable: true)
+            ->timestamps()
+            ->index(['github_owner_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('vendors');
+    }
+}

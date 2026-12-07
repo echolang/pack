@@ -1,0 +1,89 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * A package pack knows: a directory of a GitHub repository with a module.eco, under a name.
+ * Several packages may live in one repository (`echopack/nexus` and `echopack/nexus/modules/http`).
+ */
+#[carbon::model: 'packages']
+public class Package : carbon::Model<Package, PackageRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public string $name;
+
+    public int64 $vendorId = 0;
+
+    public string $repoOwner;
+
+    public string $repoName;
+
+    /**
+     * GitHub's numeric id of the repository: it survives a rename or a transfer.
+     */
+    public int64 $repoId = 0;
+
+    /**
+     * The package's directory in the repository, empty for its root.
+     */
+    public string $path = '';
+
+    public string $description = '';
+
+    public string $keywords = '';
+
+    public string $license = '';
+
+    public string $homepage = '';
+
+    /**
+     * The README of the latest version, as markdown.
+     */
+    public string $readme = '';
+
+    /**
+     * The highest stable version that is not yanked, empty while there is none.
+     */
+    public string $latest = '';
+
+    public bool $abandoned = false;
+
+    /**
+     * What to use instead, when abandoned; empty for nothing in particular.
+     */
+    public string $replacement = '';
+
+    public int64 $downloads = 0;
+
+    public int64? $createdBy = null;
+
+    public time::timestamp? $syncedAt = null;
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+
+    /**
+     * `owner/repo` on GitHub.
+     */
+    public const function repo() : string
+    {
+        return "{$this->repoOwner}/{$this->repoName}";
+    }
+
+    public const function repoUrl() : string
+    {
+        return "https://github.com/{$this->repoOwner}/{$this->repoName}";
+    }
+}

@@ -1,0 +1,61 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * One pass over a repository's tags: what started it, how it went, and what it said on the way.
+ */
+#[carbon::model: 'import_runs']
+public class ImportRun : carbon::Model<ImportRun, ImportRunRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public int64 $repoId = 0;
+
+    /**
+     * `owner/repo` on GitHub.
+     */
+    public string $repo;
+
+    /**
+     * `register`, `sync` or `publish`.
+     */
+    public string $trigger;
+
+    /**
+     * The one tag a publish asked for, empty for every tag.
+     */
+    public string $tag = '';
+
+    /**
+     * Whether the run registers the workspace members it finds in the newest tag as packages too.
+     */
+    public bool $members = false;
+
+    /**
+     * `queued`, `running`, `done` or `failed`.
+     */
+    public string $status = 'queued';
+
+    public string $log = '';
+
+    public int64 $added = 0;
+
+    public int64? $userId = null;
+
+    public time::timestamp? $finishedAt = null;
+
+    #[carbon::created]
+    public time::timestamp? $createdAt = null;
+
+    #[carbon::updated]
+    public time::timestamp? $updatedAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

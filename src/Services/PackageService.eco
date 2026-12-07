@@ -1,0 +1,177 @@
+namespace Pack::Services;
+
+use Pack::Config::PackConfig;
+use Pack::DB::Model::{DownloadTable, Package, PackageRepository, PackageTable, Version, VersionRepository, VersionTable};
+
+/**
+ * The repository protocol's side of pack: package metadata as epm reads it, and the counting
+ * redirect every download goes through.
+ */
+public class PackageService
+{
+    private PackageRepository $packages;
+    private VersionRepository $versions;
+    private PackConfig $config;
+
+    public constructor(PackageRepository $packages, VersionRepository $versions, PackConfig $config)
+    {
+        $this->packages = $packages;
+        $this->versions = $versions;
+        $this->config = $config;
+    }
+
+    public function named(const string& $name) : result<Package?, nexus::Problem>
+    {
+        Package? $p = try $this->packages->find()->where(PackageTable::$name == str::lower($name))->first();
+        return .ok($p);
+    }
+
+    /**
+     * Every version of the package, newest first.
+     */
+    public function versions(const Package& $p) : result<array<Version>, nexus::Problem>
+    {
+        array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId == $p->id)->get();
+        $all->sort(by: function(const Version& $a, const Version& $b) : ordering {
+            if (newer($a, $b)) {
+                return .less;
+            }
+            if (newer($b, $a)) {
+                return .greater;
+            }
+            return .equal;
+        });
+        return .ok($all);
+    }
+
+    /**
+     * The discovery document, `/epm.json`.
+     */
+    public function discovery() : json::Value
+    {
+        json::Value $o = json::object();
+        $o['protocol'] = json::int(1);
+        $o['name'] = json::str('pack');
+        $o['packages'] = json::str("{$this->config->url}/p/\{name}.json");
+        $o['search'] = json::str("{$this->config->url}/api/v1/search?q=\{query}");
+        return $o;
+    }
+
+    /**
+     * The package's metadata as the protocol has it, `/p/{name}.json`; null when pack does not
+     * know the name.
+     */
+    public function metadata(const string& $name) : result<json::Value?, nexus::Problem>
+    {
+        Package? $found = try $this->named($name);
+        Package $p = guard $found else {
+            return .ok(null);
+        };
+        array<Version> $all = try $this->versions($p);
+        json::Value $o = json::object();
+        $o['name'] = json::str($p->name);
+        $o['description'] = json::str($p->description);
+        if ($p->abandoned) {
+            json::Value $a = json::object();
+            if ($p->replacement->empty()) {
+                $a['replacement'] = json::nil();
+            } else {
+                $a['replacement'] = json::str($p->replacement);
+            }
+            $o['abandoned'] = $a;
+        } else {
+            $o['abandoned'] = json::nil();
+        }
+        json::Value $source = json::object();
+        $source['kind'] = json::str('git');
+        $source['url'] = json::str($p->repoUrl());
+        $o['source'] = $source;
+        array<json::Value> $versions = [];
+        foreach ($all as const &$v) {
+            $versions[] = $this->version($p, $v);
+        }
+        $o['versions'] = json::arr($versions);
+        return .ok($o);
+    }
+
+    /**
+     * One entry of `versions`.
+     */
+    public function version(const Package& $p, const Version& $v) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['version'] = json::str($v->version);
+        $o['tag'] = json::str($v->tag);
+        $o['rev'] = json::str($v->rev);
+        if ($v->echoc->empty()) {
+            $o['echoc'] = json::nil();
+        } else {
+            $o['echoc'] = json::str($v->echoc);
+        }
+        $o['yanked'] = json::bool($v->yanked);
+        $o['requires'] = json::parse($v->requires)->or(json::arr());
+        json::Value $dist = json::object();
+        $dist['kind'] = json::str('tar.gz');
+        $dist['url'] = json::str("{$this->config->url}/dl/{$p->name}/{$v->version}");
+        $dist['sha256'] = json::str($v->archiveSha256);
+        $dist['path'] = json::str($v->path);
+        $dist['tree'] = json::str($v->treeSha256);
+        $o['dist'] = $dist;
+        return $o;
+    }
+
+    /**
+     * Counts a download of `$name` at `$version` and answers where the archive is; null when pack
+     * has no such version. A yanked version still downloads: a lock file may name it.
+     */
+    public function download(const string& $name, const string& $version) : result<string?, nexus::Problem>
+    {
+        Package? $found = try $this->named($name);
+        Package $p = guard $found else {
+            return .ok(null);
+        };
+        Version? $v = try $this->versions->find()->where(VersionTable::$packageId == $p->id && VersionTable::$version == $version)->first();
+        Version $hit = guard $v else {
+            return .ok(null);
+        };
+        hydrahon::Values $row = hydrahon::Values();
+        $row[DownloadTable::$packageId] = $p->id;
+        $row[DownloadTable::$versionId] = $hit->id;
+        $row[DownloadTable::$day] = hydrahon::raw<hydrahon::Date>('CURRENT_DATE', []);
+        $row[DownloadTable::$count] = 1 as int64;
+        hydrahon::Insert $q = hydrahon::Insert(into: DownloadTable());
+        $q->row(mv $row);
+        hydrahon::Values $bump = hydrahon::Values();
+        $bump[DownloadTable::$count] = DownloadTable::$count + (1 as int64);
+        $q->conflict([DownloadTable::$versionId, DownloadTable::$day])->update(mv $bump);
+        try $this->packages->connection()->exec($q);
+        try $this->packages->find()->where(PackageTable::$id == $p->id)->update([PackageTable::$downloads => PackageTable::$downloads + (1 as int64)]);
+        return .ok($hit->codeloadUrl);
+    }
+}
+
+/**
+ * Whether `$a` sorts before `$b` newest first: by number, a release before its pre-releases.
+ */
+public function newer(const Version& $a, const Version& $b) : bool
+{
+    if ($a->major != $b->major) {
+        return $a->major > $b->major;
+    }
+    if ($a->minor != $b->minor) {
+        return $a->minor > $b->minor;
+    }
+    if ($a->patch != $b->patch) {
+        return $a->patch > $b->patch;
+    }
+    if ($a->pre == $b->pre) {
+        return false;
+    }
+    if ($a->pre->empty()) {
+        return true;
+    }
+    if ($b->pre->empty()) {
+        return false;
+    }
+    return $a->pre > $b->pre;
+}

@@ -1,0 +1,57 @@
+namespace Pack::Config;
+
+/**
+ * pack's settings, read from `PACK_*` in the environment or a .env file. The database is
+ * nexus-carbon's `NEXUS_DATABASE_URL` (`postgres://...`).
+ */
+#[nexus::config: "PACK"]
+public struct PackConfig
+{
+    /**
+     * The address pack is reached at, without a trailing slash. Download URLs and the repository's
+     * `epm.json` are built from it.
+     */
+    #[nexus::env]
+    public string $url = 'http://127.0.0.1:8080';
+
+    /**
+     * pack's own GitHub token, for the REST calls nobody's sign-in covers: reading a repository's
+     * details in an import run nobody started, like `pack import`. Tags need no token at all. Empty
+     * works, at GitHub's 60 calls an hour.
+     */
+    #[nexus::env: 'GITHUB_TOKEN']
+    public string $githubToken = '';
+
+    /**
+     * The OAuth app people sign in with.
+     */
+    #[nexus::env: 'GITHUB_CLIENT_ID']
+    public string $githubClientId = '';
+
+    #[nexus::env: 'GITHUB_CLIENT_SECRET']
+    public string $githubClientSecret = '';
+
+    /**
+     * The key GitHub tokens are sealed with in the database, at least 32 characters.
+     */
+    #[nexus::env]
+    public string $key = '';
+
+    /**
+     * The compiler that reads a package's module.eco. Only `-p manifest` is ever asked of it.
+     */
+    #[nexus::env]
+    public string $echoc = 'echoc';
+
+    /**
+     * The largest tarball pack downloads, in megabytes.
+     */
+    #[nexus::env: 'ARCHIVE_MB']
+    public uint32 $archiveMb = 50;
+
+    /**
+     * How many of a repository's newest version tags a first import reads.
+     */
+    #[nexus::env: 'IMPORT_TAGS']
+    public uint32 $importTags = 30;
+}

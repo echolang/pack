@@ -1,0 +1,15 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/stats/{name}?days=90`: downloads per day.
+ */
+public class PackageStats : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest, nexus::QueryOf<Pack::Inputs::Days> $q) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->stats($rest, $q->value->days);
+    }
+}

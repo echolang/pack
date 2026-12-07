@@ -1,0 +1,119 @@
+namespace Pack::Inputs;
+
+/**
+ * `POST /api/v1/packages`: a repository to register, and where in it the package is.
+ */
+#[nexus::input]
+public struct NewPackage
+{
+    #[nexus::rule: { trim: true, notBlank: true, max: 300 }]
+    public string $repository;
+
+    #[nexus::rule: { trim: true, max: 300 }]
+    public string $path = '';
+
+    #[nexus::rule: { trim: true, lower: true, max: 200 }]
+    public string $name = '';
+
+    public bool $members = false;
+}
+
+/**
+ * `POST /api/v1/publish`: a tag of a repository, read now. `paths` registers packages pack does
+ * not know yet, the root (`""`) unless given.
+ */
+#[nexus::input]
+public struct Publish
+{
+    #[nexus::rule: { trim: true, notBlank: true, max: 300 }]
+    public string $repository;
+
+    #[nexus::rule: { trim: true, notBlank: true, max: 100 }]
+    public string $tag;
+
+    public array<string> $paths = [];
+}
+
+/**
+ * Yanking a version, or taking a yank back.
+ */
+#[nexus::input]
+public struct Yank
+{
+    #[nexus::rule: { trim: true, notBlank: true, max: 64 }]
+    public string $version;
+
+    #[nexus::rule: { trim: true, max: 300 }]
+    public string $reason = '';
+}
+
+/**
+ * Abandoning a package, optionally for another.
+ */
+#[nexus::input]
+public struct Abandon
+{
+    #[nexus::rule: { trim: true, lower: true, max: 200 }]
+    public string $replacement = '';
+}
+
+#[nexus::input]
+public struct NewToken
+{
+    #[nexus::rule: { trim: true, notBlank: true, max: 100 }]
+    public string $name;
+
+    public array<string> $scopes = [];
+
+    /**
+     * Days until it expires; 0 for never.
+     */
+    #[nexus::rule: { min: 0, max: 3650 }]
+    public int64 $days = 0;
+}
+
+#[nexus::input]
+public struct Handoff
+{
+    #[nexus::rule: { notBlank: true, max: 100 }]
+    public string $code;
+}
+
+/**
+ * GitHub's answer to a sign-in, in the callback's query.
+ */
+#[nexus::input]
+public struct Callback
+{
+    #[nexus::rule: { max: 200 }]
+    public string $code = '';
+
+    #[nexus::rule: { max: 200 }]
+    public string $state = '';
+
+    #[nexus::rule: { max: 200 }]
+    public string $error = '';
+}
+
+/**
+ * A search, or a page of a list.
+ */
+#[nexus::input]
+public struct Listing
+{
+    #[nexus::rule: { trim: true, max: 100 }]
+    public string $q = '';
+
+    #[nexus::rule: { max: 20 }]
+    public string $sort = 'popular';
+
+    #[nexus::rule: { min: 1, max: 1000 }]
+    public int64 $page = 1;
+}
+
+#[nexus::input]
+public struct Days
+{
+    #[nexus::rule: { min: 1, max: 365 }]
+    public int64 $days = 90;
+}

@@ -1,0 +1,15 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/vendors/{name}`: a vendor and its packages.
+ */
+public class ShowVendor : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $name) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->vendor($name);
+    }
+}

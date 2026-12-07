@@ -1,0 +1,173 @@
+namespace epack;
+
+/**
+ * What `epack publish` reads from the checkout it runs in.
+ */
+public struct Checkout
+{
+    /**
+     * `owner/repo` on GitHub, from origin.
+     */
+    public string $repository;
+
+    /**
+     * The tag to publish.
+     */
+    public string $tag;
+
+    /**
+     * The package directories, relative to the repository's root; empty for the root.
+     */
+    public array<string> $paths = [];
+}
+
+/**
+ * Runs git in `$dir` and answers its trimmed output, or why it failed.
+ */
+public function git(const string& $dir, const array<string>& $args) : result<string, string>
+{
+    array<string> $all = ['-C', $dir];
+    foreach ($args as const &$a) {
+        $all[] = $a;
+    }
+    std::process::output $o = guard std::process::command('git', $all)->output() else ($e) {
+        return .error("git could not run: {$e}");
+    };
+    if (!$o->status->success()) {
+        return .error(str::trim($o->stderr));
+    }
+    return .ok(str::trim($o->stdout));
+}
+
+/**
+ * `owner/repo` from a GitHub remote URL in any of its spellings, or empty for another host.
+ */
+public function githubRepo(const string& $remote) : string
+{
+    string $rest = str::trim($remote);
+    array<string> $prefixes = ['https://github.com/', 'http://github.com/', 'git@github.com:', 'ssh://git@github.com/'];
+    bool $known = false;
+    foreach ($prefixes as const &$p) {
+        if ($rest->starts($p)) {
+            $rest = string($rest->sub($p->size(), $rest->size() - $p->size()));
+            $known = true;
+            break;
+        }
+    }
+    if (!$known) {
+        return '';
+    }
+    if ($rest->ends('/')) {
+        $rest = string($rest->sub(0, $rest->size() - 1));
+    }
+    if ($rest->ends('.git')) {
+        $rest = string($rest->sub(0, $rest->size() - 4));
+    }
+    usize $slashes = 0;
+    foreach (str::split($rest, '/') as $piece) {
+        if (string($piece)->empty()) {
+            return '';
+        }
+        $slashes++;
+    }
+    if ($slashes != 2) {
+        return '';
+    }
+    return $rest;
+}
+
+/**
+ * Joins a repository prefix (`libs/`) and a directory relative to the module (`modules/http`, `.`).
+ */
+public function under(const string& $prefix, const string& $dir) : string
+{
+    string $out = $prefix;
+    while ($out->ends('/')) {
+        $out = string($out->sub(0, $out->size() - 1));
+    }
+    string $d = $dir;
+    while ($d->starts('./')) {
+        $d = string($d->sub(2, $d->size() - 2));
+    }
+    while ($d->ends('/')) {
+        $d = string($d->sub(0, $d->size() - 1));
+    }
+    if ($d->empty() || $d == '.') {
+        return $out;
+    }
+    if ($out->empty()) {
+        return $d;
+    }
+    return "{$out}/{$d}";
+}
+
+/**
+ * Members that are not packages: examples, tests, fixtures. pack skips the same ones.
+ */
+public function notPackage(const string& $member) : bool
+{
+    array<string> $words = ['example', 'examples', 'test', 'tests', 'fixtures', 'bench', 'benches'];
+    foreach (str::split($member, '/') as $piece) {
+        string $s = string($piece);
+        foreach ($words as const &$w) {
+            if ($s == $w) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Reads the checkout at `$dir`: its GitHub repository, the tag (`$tag`, or HEAD's), and the
+ * package directories (`$only`, or the module and its workspace members).
+ */
+public function readCheckout(const string& $dir, const string& $tag, const string& $only) : result<Checkout, string>
+{
+    bool $module = std::fs::exists("{$dir}/module.eco")->or(false);
+    if (!$module) {
+        return .error("{$dir} has no module.eco");
+    }
+    string $remote = try git($dir, ['remote', 'get-url', 'origin']);
+    string $repository = githubRepo($remote);
+    if ($repository->empty()) {
+        return .error("origin is {$remote}; pack reads packages from GitHub");
+    }
+    string $prefix = try git($dir, ['rev-parse', '--show-prefix']);
+    string $chosen = $tag;
+    if ($chosen->empty()) {
+        result<string, string> $here = git($dir, ['describe', '--exact-match', '--tags', 'HEAD']);
+        string $headTag = guard $here else ($e) {
+            return .error('HEAD has no tag; tag it (git tag v1.2.0), push the tag, or name one with --tag');
+        };
+        $chosen = $headTag;
+    }
+    string $pushed = try git($dir, ['ls-remote', '--tags', 'origin', "refs/tags/{$chosen}"]);
+    if ($pushed->empty()) {
+        return .error("origin has no tag {$chosen}; push it first: git push origin {$chosen}");
+    }
+    Checkout $c = Checkout($repository: $repository, $tag: $chosen);
+    if (!$only->empty()) {
+        $c->paths[] = under($prefix, $only);
+        return .ok($c);
+    }
+    $c->paths[] = under($prefix, '.');
+    std::process::output $o = guard std::process::command('echoc', ['build', '-p', 'manifest', '-m', "{$dir}/module.eco"])->output() else ($e) {
+        return .error("echoc could not run: {$e}");
+    };
+    if (!$o->status->success()) {
+        return .error("module.eco does not parse: {$o->stderr}");
+    }
+    json::Value $doc = json::parse($o->stdout)->or(json::object());
+    foreach (list($doc, 'members') as const &$m) {
+        string $member = $m->asStr() ?? '';
+        if ($member->empty() || notPackage($member)) {
+            continue;
+        }
+        bool $there = std::fs::exists("{$dir}/{$member}/module.eco")->or(false);
+        if ($there) {
+            $c->paths[] = under($prefix, $member);
+        }
+    }
+    return .ok($c);
+}

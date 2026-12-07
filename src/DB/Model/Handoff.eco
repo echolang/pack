@@ -1,0 +1,27 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * A one-time code GitHub's sign-in hands to the web UI, traded once for a session token within a
+ * minute. Kept only as its SHA-256.
+ */
+#[carbon::model: 'handoffs']
+public class Handoff : carbon::Model<Handoff, HandoffRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public string $codeHash;
+
+    public int64 $userId = 0;
+
+    public time::timestamp $expiresAt;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `POST /api/v1/sync/{name}`: reads every tag of the package's repository again.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class SyncPackage : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return $payload->get<RegistryService>()->sync($me, $rest);
+    }
+}

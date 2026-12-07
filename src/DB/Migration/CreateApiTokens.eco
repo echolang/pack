@@ -1,0 +1,25 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100600_create_api_tokens']
+public class CreateApiTokens : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('api_tokens')
+            ->id()
+            ->bigint('user_id')
+            ->string('name', 100)
+            ->string('token_hash', 64, $unique: true)
+            ->string('hint', 12)
+            ->string('scopes', 100)
+            ->datetime('last_used_at', $nullable: true)
+            ->datetime('expires_at', $nullable: true)
+            ->timestamps()
+            ->index(['user_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('api_tokens');
+    }
+}

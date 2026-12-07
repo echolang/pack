@@ -1,0 +1,15 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/runs/{name}`: the newest imports of a package's repository.
+ */
+public class PackageRuns : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->runs($rest);
+    }
+}

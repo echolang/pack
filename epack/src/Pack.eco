@@ -1,0 +1,108 @@
+namespace epack;
+
+/**
+ * What talking to pack failed with: pack's own problem detail, or why pack was not reached.
+ */
+public struct Failure
+{
+    public int64 $status = 0;
+    public string $detail;
+}
+
+namespace str;
+
+public function from(const epack::Failure& $f) : string
+{
+    if ($f->status == 0) {
+        return $f->detail;
+    }
+    return "{$f->detail} ({$f->status})";
+}
+
+namespace epack;
+
+/**
+ * pack's JSON API, with the caller's token.
+ */
+public struct Pack
+{
+    public string $url;
+    public string $token = '';
+
+    public function get(const string& $path) : result<json::Value, Failure>
+    {
+        return $this->send(.get("{$this->url}{$path}"));
+    }
+
+    public function post(const string& $path, const json::Value& $body) : result<json::Value, Failure>
+    {
+        curl::Request $r = .post("{$this->url}{$path}", json::dump($body));
+        $r->header('Content-Type', 'application/json');
+        return $this->send($r);
+    }
+
+    internal function send(curl::Request $r) : result<json::Value, Failure>
+    {
+        $r->header('Accept', 'application/json');
+        $r->header('User-Agent', 'epack/0.1.0');
+        if (!$this->token->empty()) {
+            $r->header('Authorization', "Bearer {$this->token}");
+        }
+        $r->timeout(60000);
+        $r->connectTimeout(10000);
+        curl::Response $res = guard curl::send($r) else ($e) {
+            return .error(Failure($detail: "{$this->url} could not be reached: {$e}"));
+        };
+        json::Value $doc = json::parse($res->body)->or(json::object());
+        if ($res->status < 200 || $res->status >= 300) {
+            string $detail = text($doc, 'detail');
+            if ($detail->empty()) {
+                $detail = "pack answered {$res->status}";
+            }
+            // a 422 names every field it refused
+            foreach (list($doc, 'errors') as const &$e) {
+                string $field = text($e, 'field');
+                string $message = text($e, 'message');
+                $detail->append("\n  {$field}: {$message}");
+            }
+            return .error(Failure($status: $res->status, $detail: $detail));
+        }
+        return .ok($doc);
+    }
+}
+
+/**
+ * The string at `$key`, or ''.
+ */
+public function text(const json::Value& $doc, const string& $key) : string
+{
+    json::Value $v = guard $doc->get($key) else {
+        return '';
+    };
+    string? $s = $v->asStr();
+    if ($s != null) {
+        string $found = guard $s;
+        return $found;
+    }
+    if ($v->isNull()) {
+        return '';
+    }
+    return json::dump($v);
+}
+
+public function list(const json::Value& $doc, const string& $key) : array<json::Value>
+{
+    array<json::Value> $none = [];
+    json::Value $v = guard $doc->get($key) else {
+        return $none;
+    };
+    return $v->asArray() ?? $none;
+}
+
+public function number(const json::Value& $doc, const string& $key) : int64
+{
+    json::Value $v = guard $doc->get($key) else {
+        return 0;
+    };
+    return $v->asInt() ?? 0;
+}

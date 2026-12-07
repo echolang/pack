@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/me`: who is signed in.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class Me : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return .ok(Views::user($me->user));
+    }
+}

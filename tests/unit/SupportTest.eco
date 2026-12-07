@@ -1,0 +1,75 @@
+/**
+ * Tags read as versions the way epm reads them, the name rules, and the repositories a URL names.
+ */
+
+use ecotest::expect;
+use Pack::Support::{Names, Semver, Sparks};
+use Pack::Services::{ImportService, RepoRef};
+
+#[group: "unit"]
+test a_tag_with_a_v_is_a_version
+{
+    Semver $v = guard Semver::parse('v1.20.3');
+    expect($v->text())->is('1.20.3');
+    expect($v->stable())->yes();
+}
+
+#[group: "unit"]
+test a_pre_release_sorts_before_its_release
+{
+    Semver $beta = guard Semver::parse('1.0.0-beta.1');
+    Semver $done = guard Semver::parse('1.0.0+build.5');
+    expect($beta->stable())->no();
+    expect($beta->before($done))->yes();
+    expect($done->before($beta))->no();
+    expect($done->text())->is('1.0.0');
+}
+
+#[group: "unit"]
+test tags_that_are_not_versions_are_refused
+{
+    expect(Semver::parse('latest') == null)->yes();
+    expect(Semver::parse('v1.2') == null)->yes();
+    expect(Semver::parse('v01.2.3') == null)->yes();
+    expect(Semver::parse('1.2.3-') == null)->yes();
+}
+
+#[group: "unit"]
+test package_names_are_lowercase_segments
+{
+    expect(Names::valid('echopack/calendar'))->yes();
+    expect(Names::valid('echopack/nexus/modules/http'))->yes();
+    expect(Names::valid('calendar'))->no();
+    expect(Names::valid('Echopack/calendar'))->no();
+    expect(Names::valid('echopack/-x'))->no();
+    expect(Names::valid('a/b/c/d/e/f/g/h/i'))->no();
+    expect(Names::suggest('EchoPack', 'Calendar', 'modules/Http'))->is('echopack/calendar/modules/http');
+    expect(Names::path('../etc'))->no();
+    expect(Names::path('modules/http'))->yes();
+}
+
+#[group: "unit"]
+test a_repository_is_found_in_any_spelling
+{
+    array<string> $spellings = ['https://github.com/echopack/calendar', 'https://github.com/echopack/calendar.git', 'git@github.com:echopack/calendar.git', 'echopack/calendar', 'github.com/echopack/calendar/'];
+    foreach ($spellings as const &$s) {
+        RepoRef $r = guard ImportService::locate($s);
+        expect($r->owner)->is('echopack');
+        expect($r->name)->is('calendar');
+    }
+    expect(ImportService::locate('https://gitlab.com/a/b') == null)->yes();
+    expect(ImportService::locate('echopack/calendar/extra') == null)->yes();
+}
+
+#[group: "unit"]
+test downloads_are_summed_per_week_oldest_first
+{
+    array<int64> $ago = [0, 6, 7, 83, 84, -1];
+    array<int64> $counts = [2, 3, 5, 7, 11, 13];
+    array<int64> $weeks = Sparks::weekly($ago, $counts);
+    expect($weeks->count())->is(12 as usize);
+    expect($weeks[11])->is(5 as int64);
+    expect($weeks[10])->is(5 as int64);
+    expect($weeks[0])->is(7 as int64);
+    expect($weeks[5])->is(0 as int64);
+}

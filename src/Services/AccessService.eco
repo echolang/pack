@@ -1,0 +1,73 @@
+namespace Pack::Services;
+
+use Pack::DB::Model::{Package, User};
+use Pack::GitHub::{GitHub, Repo};
+use Pack::Types::Caller;
+
+/**
+ * Who may change what. pack keeps no maintainer lists: whoever may push to a package's GitHub
+ * repository manages the package, asked of GitHub with the person's own token.
+ */
+public class AccessService
+{
+    private GitHub $github;
+    private Keys $keys;
+    private ImportService $imports;
+
+    public constructor(GitHub $github, Keys $keys, ImportService $imports)
+    {
+        $this->github = $github;
+        $this->keys = $keys;
+        $this->imports = $imports;
+    }
+
+    /**
+     * The person's GitHub token, or a 403 telling them to sign in on the web again.
+     */
+    public function token(const User& $u) : result<string, nexus::Problem>
+    {
+        string $token = $this->keys->open($u->githubToken);
+        if ($token->empty()) {
+            return .error(.forbidden('pack holds no GitHub sign-in for you; sign in on the web again'));
+        }
+        return .ok($token);
+    }
+
+    /**
+     * The repository `$ref` as the caller sees it, when they may push to it.
+     */
+    public function pushable(const Caller& $c, const RepoRef& $ref) : result<Repo, nexus::Problem>
+    {
+        string $token = try $this->token($c->user);
+        Repo $repo = try $this->imports->read($ref, $token);
+        if (!$repo->push) {
+            return .error(.forbidden("you may not push to {$repo->owner}/{$repo->name} on GitHub"));
+        }
+        return .ok($repo);
+    }
+
+    /**
+     * Whether the caller manages `$p`.
+     */
+    public function manage(const Caller& $c, const Package& $p) : status<nexus::Problem>
+    {
+        try $this->pushable($c, RepoRef($owner: $p->repoOwner, $name: $p->repoName));
+        return .ok;
+    }
+
+    /**
+     * Whether the caller may claim a vendor other than the owner's login for `$repo`: they
+     * administer the organization, or they are the user who owns it.
+     */
+    public function claims(const Caller& $c, const Repo& $repo) : result<bool, nexus::Problem>
+    {
+        if ($repo->ownerType != 'Organization') {
+            return .ok($repo->ownerId == $c->user->githubId);
+        }
+        string $token = try $this->token($c->user);
+        bool $admin = guard $this->github->administers($repo->owner, $token) else ($e) {
+            return .error(.unavailable("{$e}"));
+        };
+        return .ok($admin);
+    }
+}

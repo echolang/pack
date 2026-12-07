@@ -1,0 +1,26 @@
+namespace Pack::DB::Model;
+
+/**
+ * How often one version was downloaded on one day (UTC).
+ */
+#[carbon::model: 'downloads']
+public class Download : carbon::Model<Download, DownloadRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key]
+    public int64 $id = 0;
+
+    public int64 $packageId = 0;
+
+    public int64 $versionId = 0;
+
+    public calendar::Date $day;
+
+    public int64 $count = 0;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

@@ -1,0 +1,39 @@
+/**
+ * The tree hash agrees with epm's, and a manifest is read into the protocol's requires.
+ */
+
+use ecotest::expect;
+use Pack::Ingest::Manifest;
+
+#[group: "unit"]
+test the_tree_hash_is_epms
+{
+    // the expected hash comes from an independent implementation of epm's tree hash v2
+    std::fs::path $dir = guard std::fs::tempdir();
+    string $root = $dir->string();
+    guard std::fs::mkdir("{$root}/src");
+    guard std::fs::mkdir("{$root}/.git");
+    guard std::fs::mkdir("{$root}/ecobuild");
+    guard std::fs::mkdir("{$root}/empty");
+    guard std::fs::writefile("{$root}/a.txt", "one\n");
+    guard std::fs::writefile("{$root}/src/b.eco", 'two');
+    guard std::fs::writefile("{$root}/.git/HEAD", 'x');
+    guard std::fs::writefile("{$root}/ecobuild/CACHEDIR.TAG", "# echoc-build-directory\n");
+    guard std::fs::writefile("{$root}/ecobuild/out", 'junk');
+    guard std::fs::symlink('a.txt', "{$root}/link");
+    string $hash = guard Pack::Ingest::treeHash($root);
+    std::fs::remove_all($root);
+    expect($hash)->is('eeaed91fb8018871eafa82e7e25d4ccc10346bfa64168a8d371a1c5727370ad4');
+}
+
+#[group: "unit"]
+test a_manifest_keeps_what_the_protocol_needs
+{
+    string $text = '{"name":"http","version":"0.1.0","requires":[{"name":"echolang/libhttp","version":"^0.2.11","source":{"kind":"git","url":"https://github.com/echolang/libhttp"},"rev":null},{"name":"echopack/calendar","version":"^0.1","source":null,"rev":null},{"name":"acme/x","version":"^1","source":{"kind":"repository","name":"acme"},"rev":null}],"members":["modules/a"],"tools":[{"namespace":"epm","name":"echoc","value":{"kind":"string","text":">=0.16.0"}},{"namespace":"epm","name":"description","value":{"kind":"string","text":"HTTP"}}]}';
+    json::Value $doc = guard json::parse($text);
+    Manifest $m = Manifest::from($doc);
+    expect($m->echoc)->is('>=0.16.0');
+    expect($m->description)->is('HTTP');
+    expect($m->members->count())->is(1 as usize);
+    expect(json::dump($m->requires))->is('[{"name":"echolang/libhttp","version":"^0.2.11","source":{"kind":"git","url":"https://github.com/echolang/libhttp"}},{"name":"echopack/calendar","version":"^0.1","source":null},{"name":"acme/x","version":"^1","source":null}]');
+}

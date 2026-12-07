@@ -1,0 +1,8 @@
+ecobuild/
+vendor/
+.ecotest/
+.dev-data/
+web/node_modules/
+web/tsconfig.tsbuildinfo
+.env
+.playwright-mcp/

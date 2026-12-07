@@ -1,0 +1,119 @@
+namespace Pack::Services;
+
+use std::time;
+use Pack::Config::PackConfig;
+use Pack::DB::Model::{Handoff, HandoffRepository, HandoffTable, User, UserRepository, UserTable};
+use Pack::GitHub::{Account, GitHub};
+
+/**
+ * Signing in with GitHub. The browser goes to GitHub with a state that also sits in an HttpOnly
+ * cookie; GitHub sends it back with a code; pack trades the code for the person's token, finds or
+ * makes their user and sends the browser to the web UI with a one-time code, which the UI trades for
+ * a session token.
+ */
+public class AuthService
+{
+    private UserRepository $users;
+    private HandoffRepository $handoffs;
+    private nexus::auth::Tokens $tokens;
+    private GitHub $github;
+    private Keys $keys;
+    private PackConfig $config;
+
+    public constructor(UserRepository $users, HandoffRepository $handoffs, nexus::auth::Tokens $tokens, GitHub $github, Keys $keys, PackConfig $config)
+    {
+        $this->users = $users;
+        $this->handoffs = $handoffs;
+        $this->tokens = $tokens;
+        $this->github = $github;
+        $this->keys = $keys;
+        $this->config = $config;
+    }
+
+    public const function enabled() : bool
+    {
+        return !$this->config->githubClientId->empty() && !$this->config->githubClientSecret->empty();
+    }
+
+    public const function callback() : string
+    {
+        return "{$this->config->url}/auth/github/callback";
+    }
+
+    public const function secure() : bool
+    {
+        return $this->config->url->starts('https://');
+    }
+
+    /**
+     * Where to send the browser to sign in, with the state `$state`.
+     */
+    public const function authorize(const string& $state) : string
+    {
+        string $client = curl::escape($this->config->githubClientId);
+        string $back = curl::escape($this->callback());
+        return "https://github.com/login/oauth/authorize?client_id={$client}&redirect_uri={$back}&scope=read%3Auser%20read%3Aorg&state={$state}&allow_signup=true";
+    }
+
+    /**
+     * Trades GitHub's code for the person, keeps their user up to date, and answers the one-time
+     * code the web UI trades for a session.
+     */
+    public function complete(const string& $code) : result<string, nexus::Problem>
+    {
+        result<string, Pack::GitHub::GitHubError> $traded = $this->github->exchange($this->config->githubClientId, $this->config->githubClientSecret, $code, $this->callback());
+        string $token = guard $traded else ($e) {
+            return .error(.unauthorized("GitHub did not confirm the sign-in: {$e}", $reason: 'sign_in_failed'));
+        };
+        Account $a = guard $this->github->user($token) else ($e) {
+            return .error(.unavailable("{$e}"));
+        };
+        string $sealed = try $this->keys->seal($token);
+        User? $found = try $this->users->find()->where(UserTable::$githubId == $a->id)->first();
+        int64 $id = 0;
+        if ($found != null) {
+            User $u = guard $found;
+            $u->login = $a->login;
+            $u->name = $a->name;
+            $u->avatarUrl = $a->avatarUrl;
+            $u->githubToken = $sealed;
+            try $this->users->save($u);
+            $id = $u->id;
+        } else {
+            User $u = User($login: $a->login, $name: $a->name, $avatarUrl: $a->avatarUrl, $githubToken: $sealed);
+            $u->githubId = $a->id;
+            User $made = try $this->users->create($u);
+            $id = $made->id;
+        }
+        string $once = try randomText(24);
+        Handoff $h = Handoff($codeHash: crypto::hex(crypto::sha256($once)), $expiresAt: time::timestamp::now() + time::duration::mins(1));
+        $h->userId = $id;
+        try $this->handoffs->create($h);
+        return .ok($once);
+    }
+
+    /**
+     * Trades a one-time code for a session token and the user.
+     */
+    public function handoff(const string& $code) : result<json::Value, nexus::Problem>
+    {
+        string $hash = crypto::hex(crypto::sha256($code));
+        Handoff? $found = try $this->handoffs->find()->where(HandoffTable::$codeHash == $hash)->first();
+        Handoff $h = guard $found else {
+            return .error(.unauthorized('the sign-in code is unknown or used', $reason: 'sign_in_failed'));
+        };
+        try $this->handoffs->delete($h);
+        if ($h->expiresAt < time::timestamp::now()) {
+            return .error(.unauthorized('the sign-in code expired; sign in again', $reason: 'sign_in_failed'));
+        }
+        User? $owner = try $this->users->find()->get($h->userId);
+        User $u = guard $owner else {
+            return .error(.unauthorized('the account is gone', $reason: 'account_gone'));
+        };
+        nexus::auth::Issued $issued = try $this->tokens->issue("{$u->id}", 'web');
+        json::Value $o = json::object();
+        $o['token'] = json::str($issued->token);
+        $o['user'] = Views::user($u);
+        return .ok($o);
+    }
+}

@@ -1,0 +1,88 @@
+namespace Pack::Services;
+
+use Pack::DB::Model::{ApiToken, ImportRun, Package, User, Version};
+use Pack::Support::Jsons;
+
+/**
+ * The JSON the API answers with, one shape per thing, so the web UI and epack read one spelling.
+ */
+public struct Views
+{
+    public static function user(const User& $u) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['id'] = json::int($u->id);
+        $o['login'] = json::str($u->login);
+        $o['name'] = json::str($u->name);
+        $o['avatar_url'] = json::str($u->avatarUrl);
+        return $o;
+    }
+
+    public static function token(const ApiToken& $t) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['id'] = json::int($t->id);
+        $o['name'] = json::str($t->name);
+        $o['hint'] = json::str($t->hint);
+        array<json::Value> $scopes = [];
+        foreach (str::split($t->scopes, ' ') as $s) {
+            $scopes[] = json::str(string($s));
+        }
+        $o['scopes'] = json::arr($scopes);
+        $o['last_used_at'] = Jsons::time($t->lastUsedAt);
+        $o['expires_at'] = Jsons::time($t->expiresAt);
+        $o['created_at'] = Jsons::time($t->createdAt);
+        return $o;
+    }
+
+    /**
+     * A package in a list.
+     */
+    public static function summary(const Package& $p) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['name'] = json::str($p->name);
+        $o['description'] = json::str($p->description);
+        $o['version'] = json::str($p->latest);
+        $o['downloads'] = json::int($p->downloads);
+        $o['repository'] = json::str($p->repoUrl());
+        $o['path'] = json::str($p->path);
+        $o['abandoned'] = json::bool($p->abandoned);
+        $o['updated_at'] = Jsons::time($p->syncedAt);
+        return $o;
+    }
+
+    public static function version(const Package& $p, const Version& $v) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['version'] = json::str($v->version);
+        $o['tag'] = json::str($v->tag);
+        $o['rev'] = json::str($v->rev);
+        $o['commit_url'] = json::str("{$p->repoUrl()}/commit/{$v->rev}");
+        $o['echoc'] = json::str($v->echoc);
+        $o['license'] = json::str($v->license);
+        $o['stable'] = json::bool($v->stable());
+        $o['yanked'] = json::bool($v->yanked);
+        $o['yanked_reason'] = json::str($v->yankedReason);
+        $o['requires'] = json::parse($v->requires)->or(json::arr());
+        $o['archive_sha256'] = json::str($v->archiveSha256);
+        $o['tree_sha256'] = json::str($v->treeSha256);
+        $o['published_at'] = Jsons::time($v->createdAt);
+        return $o;
+    }
+
+    public static function run(const ImportRun& $r) : json::Value
+    {
+        json::Value $o = json::object();
+        $o['id'] = json::int($r->id);
+        $o['repository'] = json::str($r->repo);
+        $o['trigger'] = json::str($r->trigger);
+        $o['tag'] = json::str($r->tag);
+        $o['status'] = json::str($r->status);
+        $o['log'] = json::str($r->log);
+        $o['added'] = json::int($r->added);
+        $o['created_at'] = Jsons::time($r->createdAt);
+        $o['finished_at'] = Jsons::time($r->finishedAt);
+        return $o;
+    }
+}

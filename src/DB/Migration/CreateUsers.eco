@@ -1,0 +1,23 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100000_create_users']
+public class CreateUsers : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('users')
+            ->id()
+            ->bigint('github_id')
+            ->string('login', 100)
+            ->string('name', 190, $default: '')
+            ->string('avatar_url', 500, $default: '')
+            ->string('github_token', 1000, $default: '')
+            ->timestamps()
+            ->unique(['github_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('users');
+    }
+}

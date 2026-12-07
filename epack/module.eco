@@ -1,0 +1,30 @@
+/*
+ * epack: tells pack (pack.echoc.dev) about the versions of your packages.
+ *
+ *   epack login                 # paste an API token from https://pack.echoc.dev/tokens
+ *   git tag v1.2.0 && git push --tags
+ *   epack publish               # pack reads v1.2.0, hashes it and lists it
+ *
+ * In CI, PACK_TOKEN holds the token. Everything else is read from the checkout: the GitHub
+ * repository from `origin`, the tag from HEAD, the packages from module.eco and its workspace.
+ */
+
+#[module: "epack"]
+#[version: "0.1.0"]
+#[epm::echoc: ">=0.17.0"]
+#[epm::license: "MIT"]
+#[epm::description: "Publish Echo packages to pack"]
+
+#[requires: "echolang/libcommand" { version: "^0.1.6", source: git "https://github.com/echolang/libcommand" }]
+#[requires: "echolang/libcurl" { version: "^1.0.2", source: git "https://github.com/echolang/libcurl" }]
+#[requires: "echolang/libjson" { version: "^0.3.0", source: git "https://github.com/echolang/libjson" }]
+
+#[sources: "src/**/*.eco"]
+
+#[target: exe { name: "epack", entry: "main.eco", install: true, public: true }] {
+    #[sources: "main.eco"]
+}
+
+#[target: test] {
+    #[sources: "tests/*.eco"]
+}

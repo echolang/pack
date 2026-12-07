@@ -1,0 +1,77 @@
+namespace Pack::Ingest;
+
+use Pack::GitHub::GitHub;
+
+/**
+ * A repository's tarball for one commit, downloaded and unpacked into a directory of its own.
+ */
+public struct Unpacked
+{
+    /**
+     * The directory everything lives in; `remove` takes it away.
+     */
+    public string $work;
+
+    /**
+     * The repository's root: the archive's one top-level directory, stripped.
+     */
+    public string $root;
+
+    /**
+     * SHA-256 of the archive's bytes, hex.
+     */
+    public string $sha256;
+
+    public const function remove() : void
+    {
+        std::fs::remove_all($this->work);
+    }
+}
+
+/**
+ * GitHub's tarball of `$owner/$repo` at the commit `$rev`.
+ */
+public function codeload(const string& $owner, const string& $repo, const string& $rev) : string
+{
+    return "https://codeload.github.com/{$owner}/{$repo}/tar.gz/{$rev}";
+}
+
+/**
+ * Downloads `$url` (at most `$most` bytes), hashes it and unpacks it with `tar`, dropping the one
+ * directory every GitHub tarball wraps its files in. Owners and modes of the archive are not
+ * kept; nothing in it is ever run.
+ */
+public function unpack(GitHub $github, const string& $url, int64 $most) : result<Unpacked, string>
+{
+    std::fs::path $work = guard std::fs::tempdir() else ($e) {
+        return .error("no temporary directory: {$e}");
+    };
+    string $dir = $work->string();
+    string $archive = "{$dir}/archive.tar.gz";
+    string $root = "{$dir}/tree";
+    status<Pack::GitHub::GitHubError> $got = $github->download($url, $archive, $most);
+    if ($got->failed()) {
+        std::fs::remove_all($dir);
+        return .error("downloading {$url} failed");
+    }
+    string $bytes = guard std::fs::readfile($archive) else ($e) {
+        std::fs::remove_all($dir);
+        return .error("reading the archive: {$e}");
+    };
+    string $sha = crypto::hex(crypto::sha256($bytes));
+    guard std::fs::mkdir($root) else ($e) {
+        std::fs::remove_all($dir);
+        return .error("making {$root}: {$e}");
+    };
+    array<string> $args = ['-xzf', $archive, '--strip-components=1', '--no-same-owner', '--no-same-permissions', '-C', $root];
+    std::process::output $o = guard std::process::command('tar', $args)->output() else ($e) {
+        std::fs::remove_all($dir);
+        return .error("running tar: {$e}");
+    };
+    if (!$o->status->success()) {
+        std::fs::remove_all($dir);
+        return .error("tar could not unpack the archive: {$o->stderr}");
+    }
+    std::fs::remove($archive);
+    return .ok(Unpacked($work: $dir, $root: $root, $sha256: $sha));
+}

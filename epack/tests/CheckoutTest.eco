@@ -1,0 +1,35 @@
+/**
+ * What epack reads from a checkout: the GitHub repository in any spelling of origin, the package
+ * directories under the repository, and which members are not packages.
+ */
+
+test origin_is_found_in_any_spelling
+{
+    assert(epack::githubRepo('https://github.com/echopack/calendar') == 'echopack/calendar');
+    assert(epack::githubRepo('https://github.com/echopack/calendar.git') == 'echopack/calendar');
+    assert(epack::githubRepo('git@github.com:echopack/calendar.git') == 'echopack/calendar');
+    assert(epack::githubRepo('ssh://git@github.com/echopack/calendar.git') == 'echopack/calendar');
+    assert(epack::githubRepo('https://gitlab.com/echopack/calendar') == '');
+    assert(epack::githubRepo('https://github.com/echopack') == '');
+}
+
+test package_directories_sit_under_the_repository_prefix
+{
+    assert(epack::under('', '.') == '');
+    assert(epack::under('', 'modules/http') == 'modules/http');
+    assert(epack::under('libs/', '.') == 'libs');
+    assert(epack::under('libs/', './modules/http/') == 'libs/modules/http');
+}
+
+test examples_and_tests_are_not_packages
+{
+    assert(epack::notPackage('examples/blog'));
+    assert(epack::notPackage('modules/http/tests'));
+    assert(!epack::notPackage('modules/http'));
+}
+
+test the_pack_url_loses_its_trailing_slash
+{
+    assert(epack::packUrl('https://pack.example.dev/') == 'https://pack.example.dev');
+    assert(epack::packUrl('http://127.0.0.1:8091') == 'http://127.0.0.1:8091');
+}

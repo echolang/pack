@@ -1,0 +1,42 @@
+namespace Pack::Types;
+
+use Pack::DB::Model::User;
+
+/**
+ * Who is asking: a person signed in on the web, or a person's API token, which only does what its
+ * scopes say.
+ */
+public class Caller
+{
+    public User $user;
+
+    /**
+     * The session's identity; null for an API token.
+     */
+    public nexus::auth::Identity? $session = null;
+
+    /**
+     * The API token's scopes; empty for a session, which may do everything.
+     */
+    public array<string> $scopes = [];
+
+    public bool $token = false;
+
+    public constructor(User $user)
+    {
+        $this->user = $user;
+    }
+
+    public const function allows(const string& $scope) : bool
+    {
+        if (!$this->token) {
+            return true;
+        }
+        foreach ($this->scopes as const &$s) {
+            if ($s == $scope) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

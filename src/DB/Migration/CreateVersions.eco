@@ -1,0 +1,37 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100300_create_versions']
+public class CreateVersions : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('versions')
+            ->id()
+            ->bigint('package_id')
+            ->string('version', 64)
+            ->bigint('major')
+            ->bigint('minor')
+            ->bigint('patch')
+            ->string('pre', 64, $default: '')
+            ->string('tag', 100)
+            ->string('rev', 40)
+            ->string('echoc', 100, $default: '')
+            ->string('license', 100, $default: '')
+            ->text('requires')
+            ->string('codeload_url', 500)
+            ->string('archive_sha256', 64)
+            ->string('tree_sha256', 64)
+            ->string('path', 300, $default: '')
+            ->bool('yanked', $default: false)
+            ->string('yanked_reason', 300, $default: '')
+            ->bigint('published_by', $nullable: true)
+            ->timestamps()
+            ->unique(['package_id', 'version'])
+            ->index(['package_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('versions');
+    }
+}

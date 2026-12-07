@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `GET /api/v1/mine`: the packages the caller registered or whose vendor they claimed.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class Mine : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return $payload->get<RegistryService>()->mine($me);
+    }
+}

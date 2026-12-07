@@ -1,0 +1,27 @@
+namespace Pack::Actions::Auth;
+
+use Pack::Services::AuthService;
+
+/**
+ * `GET /auth/github`: sends the browser to GitHub to sign in, with a state that waits in an
+ * HttpOnly cookie for the way back.
+ */
+public class Start : nexus::Action
+{
+    public function handle(nexus::Payload& $payload) : result<nexus::Response, nexus::Problem>
+    {
+        AuthService $auth = $payload->get<AuthService>();
+        if (!$auth->enabled()) {
+            return .error(.unavailable('signing in with GitHub is not set up here: PACK_GITHUB_CLIENT_ID and PACK_GITHUB_CLIENT_SECRET'));
+        }
+        string $state = try Pack::Services::randomText(24);
+        nexus::Response $r = nexus::Response(redirect: $auth->authorize($state));
+        string $cookie = "pack_state={$state}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600";
+        if ($auth->secure()) {
+            $cookie->append('; Secure');
+        }
+        $r->headers->add('Set-Cookie', $cookie);
+        $r->header('Cache-Control', 'no-store');
+        return .ok($r);
+    }
+}

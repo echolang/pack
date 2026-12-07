@@ -1,0 +1,106 @@
+namespace Pack;
+
+use container::Container;
+use Pack::Config::PackConfig;
+use Pack::Providers::CoreProvider;
+
+/**
+ * pack itself, as an extension: its providers, one per part, and the routes that belong to none
+ * of them.
+ */
+public class App : nexus::Extension
+{
+    public function name() : string
+    {
+        return 'pack';
+    }
+
+    public function providers() : array<nexus::Provider>
+    {
+        array<nexus::Provider> $all = [CoreProvider()];
+        return $all;
+    }
+
+    public function services(nexus::Services& $s) : status<nexus::BootError>
+    {
+        $app = nexus::App($s);
+        PackConfig $config = $app->get<PackConfig>();
+        if (!$config->url->starts('https://') && !$config->url->starts('http://')) {
+            return .error(.extension('pack', 'PACK_URL must be the http(s) address pack is reached at: download URLs are built from it'));
+        }
+        foreach ($this->providers() as const &$p) {
+            $app->register($p);
+        }
+        $app->bindAction<Pack::Actions::Repository::Discovery>(() => Pack::Actions::Repository::Discovery())
+            ->route([.get], '/epm.json');
+        $app->bindAction<Pack::Actions::Repository::Metadata>(() => Pack::Actions::Repository::Metadata())
+            ->route([.get], '/p/{rest*}');
+        $app->bindAction<Pack::Actions::Repository::Download>(() => Pack::Actions::Repository::Download())
+            ->route([.get], '/dl/{rest*}');
+        $app->bindAction<Pack::Actions::Auth::Start>(() => Pack::Actions::Auth::Start())
+            ->route([.get], '/auth/github');
+        $app->bindAction<Pack::Actions::Auth::Callback>(() => Pack::Actions::Auth::Callback())
+            ->route([.get], '/auth/github/callback');
+        $app->bindAction<Pack::Actions::Api::Handoff>(() => Pack::Actions::Api::Handoff())
+            ->route([.post], '/api/v1/auth/handoff');
+        $app->bindAction<Pack::Actions::Api::Logout>((Container $c) => Pack::Actions::Api::Logout($c->get<nexus::auth::Guards>()))
+            ->route([.post], '/api/v1/auth/logout');
+        $app->bindAction<Pack::Actions::Api::Me>(() => Pack::Actions::Api::Me())
+            ->route([.get], '/api/v1/me');
+        $app->bindAction<Pack::Actions::Api::ListTokens>(() => Pack::Actions::Api::ListTokens())
+            ->route([.get], '/api/v1/tokens');
+        $app->bindAction<Pack::Actions::Api::CreateToken>(() => Pack::Actions::Api::CreateToken())
+            ->route([.post], '/api/v1/tokens');
+        $app->bindAction<Pack::Actions::Api::RevokeToken>(() => Pack::Actions::Api::RevokeToken())
+            ->route([.delete], '/api/v1/tokens/{id}');
+        $app->bindAction<Pack::Actions::Api::Search>(() => Pack::Actions::Api::Search())
+            ->route([.get], '/api/v1/search');
+        $app->bindAction<Pack::Actions::Api::ListPackages>(() => Pack::Actions::Api::ListPackages())
+            ->route([.get], '/api/v1/packages');
+        $app->bindAction<Pack::Actions::Api::RegisterPackage>(() => Pack::Actions::Api::RegisterPackage())
+            ->route([.post], '/api/v1/packages');
+        $app->bindAction<Pack::Actions::Api::ShowPackage>(() => Pack::Actions::Api::ShowPackage())
+            ->route([.get], '/api/v1/package/{rest*}');
+        $app->bindAction<Pack::Actions::Api::Overview>(() => Pack::Actions::Api::Overview())
+            ->route([.get], '/api/v1/overview');
+        $app->bindAction<Pack::Actions::Api::PackageStats>(() => Pack::Actions::Api::PackageStats())
+            ->route([.get], '/api/v1/stats/{rest*}');
+        $app->bindAction<Pack::Actions::Api::PackageRuns>(() => Pack::Actions::Api::PackageRuns())
+            ->route([.get], '/api/v1/runs/{rest*}');
+        $app->bindAction<Pack::Actions::Api::ShowRun>(() => Pack::Actions::Api::ShowRun())
+            ->route([.get], '/api/v1/run/{id}');
+        $app->bindAction<Pack::Actions::Api::ShowVendor>(() => Pack::Actions::Api::ShowVendor())
+            ->route([.get], '/api/v1/vendors/{name}');
+        $app->bindAction<Pack::Actions::Api::Mine>(() => Pack::Actions::Api::Mine())
+            ->route([.get], '/api/v1/mine');
+        $app->bindAction<Pack::Actions::Api::PublishTag>(() => Pack::Actions::Api::PublishTag())
+            ->route([.post], '/api/v1/publish');
+        $app->bindAction<Pack::Actions::Api::SyncPackage>(() => Pack::Actions::Api::SyncPackage())
+            ->route([.post], '/api/v1/sync/{rest*}');
+        $app->bindAction<Pack::Actions::Api::YankVersion>(() => Pack::Actions::Api::YankVersion())
+            ->route([.post], '/api/v1/yank/{rest*}');
+        $app->bindAction<Pack::Actions::Api::UnyankVersion>(() => Pack::Actions::Api::UnyankVersion())
+            ->route([.post], '/api/v1/unyank/{rest*}');
+        $app->bindAction<Pack::Actions::Api::AbandonPackage>(() => Pack::Actions::Api::AbandonPackage())
+            ->route([.post], '/api/v1/abandon/{rest*}');
+        $app->bindAction<Pack::Actions::Api::UnabandonPackage>(() => Pack::Actions::Api::UnabandonPackage())
+            ->route([.post], '/api/v1/unabandon/{rest*}');
+        $app->bindAction<Pack::Actions::Web::Health>((Container $c) => Pack::Actions::Web::Health())
+            ->route([.get], '/api/health');
+        // the web UI: its files, then index.html for every other page
+        $app->bindAction<Pack::Actions::Web::Asset>(() => Pack::Actions::Web::Asset())
+            ->route([.get], '/assets/{rest*}');
+        $app->bindAction<Pack::Actions::Web::Favicon>(() => Pack::Actions::Web::Favicon())
+            ->route([.get], '/favicon.svg');
+        $app->bindAction<Pack::Actions::Web::Home>(() => Pack::Actions::Web::Home())
+            ->route([.get], '/');
+        $app->bindAction<Pack::Actions::Web::Page>(() => Pack::Actions::Web::Page())
+            ->route([.get], '/{rest*}');
+        return .ok;
+    }
+
+    public function commands(nexus::Commands& $cmds) : void
+    {
+        nexus::App::commands($cmds, $this->providers());
+    }
+}

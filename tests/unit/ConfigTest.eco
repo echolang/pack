@@ -1,0 +1,13 @@
+/**
+ * pack's defaults: a local address until PACK_URL says otherwise.
+ */
+
+use ecotest::expect;
+use Pack::Config::PackConfig;
+
+#[group: "unit"]
+test the_default_url_is_local
+{
+    PackConfig $c = PackConfig();
+    expect($c->url)->is('http://127.0.0.1:8080');
+}

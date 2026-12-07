@@ -1,0 +1,33 @@
+namespace Pack::GitHub;
+
+/**
+ * Why a call to GitHub failed.
+ */
+public enum GitHubError
+{
+    /**
+     * GitHub could not be reached at all.
+     */
+    case unreachable(string $detail);
+
+    /**
+     * GitHub answered with an error status.
+     */
+    case refused(int64 $status, string $message);
+
+    /**
+     * GitHub answered with something that is not the JSON it documents.
+     */
+    case garbled(string $detail);
+}
+
+namespace str;
+
+public function from(const Pack::GitHub::GitHubError& $e) : string
+{
+    return match ($e) {
+        .unreachable($d) => "GitHub could not be reached: {$d}",
+        .refused($s, $m) => "GitHub answered {$s}: {$m}",
+        .garbled($d) => "GitHub's answer could not be read: {$d}",
+    };
+}

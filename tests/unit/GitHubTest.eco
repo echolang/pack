@@ -1,0 +1,87 @@
+/**
+ * Tags are read from git's ref advertisement, the way `git ls-remote --tags` reads them.
+ */
+
+use ecotest::expect;
+use Pack::GitHub::{advertised, Tag};
+
+/**
+ * `$line` as a pkt-line: its length in four hex digits, counting themselves, then the line.
+ */
+internal function pkt(const string& $line) : string
+{
+    string $hex = "{$line->size() + 4:x}";
+    while ($hex->size() < 4) {
+        $hex = "0{$hex}";
+    }
+    return "{$hex}{$line}";
+}
+
+/**
+ * The pieces one after another, as one answer.
+ */
+internal function joined(const array<string>& $pieces) : string
+{
+    string $out = '';
+    foreach ($pieces as const &$p) {
+        $out->append($p);
+    }
+    return $out;
+}
+
+#[group: "unit"]
+test tags_come_from_the_ref_advertisement
+{
+    string $body = joined([
+        pkt("# service=git-upload-pack\n"),
+        '0000',
+        pkt("4913ec50459a8ddbd2b713e3337cf492cc78b6fb HEAD\0multi_ack thin-pack side-band symref=HEAD:refs/heads/master agent=git/github\n"),
+        pkt("4913ec50459a8ddbd2b713e3337cf492cc78b6fb refs/heads/master\n"),
+        pkt("efbba21887022a07e6ec532fc3e9d41e92166321 refs/pull/1/head\n"),
+        pkt("d628df16ab92eb221136d23751c5788465cf0c7a refs/tags/v0.1.1\n"),
+        pkt("b2ef806e2572fc3f363392fdb9e8cb81dc9bdc62 refs/tags/v0.1.2\n"),
+        '0000',
+    ]);
+    array<Tag> $tags = guard advertised($body);
+    expect($tags->count())->is(2 as usize);
+    expect($tags[0]->name)->is('v0.1.1');
+    expect($tags[0]->sha)->is('d628df16ab92eb221136d23751c5788465cf0c7a');
+    expect($tags[1]->name)->is('v0.1.2');
+    expect($tags[1]->sha)->is('b2ef806e2572fc3f363392fdb9e8cb81dc9bdc62');
+}
+
+#[group: "unit"]
+test an_annotated_tag_names_its_commit
+{
+    string $body = joined([
+        pkt("4913ec50459a8ddbd2b713e3337cf492cc78b6fb HEAD\0agent=git/github\n"),
+        pkt("1111111111111111111111111111111111111111 refs/tags/v1.0.0\n"),
+        pkt("2222222222222222222222222222222222222222 refs/tags/v1.0.0^{}\n"),
+        pkt("3333333333333333333333333333333333333333 refs/tags/v1.1.0\n"),
+        '0000',
+    ]);
+    array<Tag> $tags = guard advertised($body);
+    expect($tags->count())->is(2 as usize);
+    expect($tags[0]->name)->is('v1.0.0');
+    expect($tags[0]->sha)->is('2222222222222222222222222222222222222222');
+    expect($tags[1]->sha)->is('3333333333333333333333333333333333333333');
+}
+
+#[group: "unit"]
+test a_repository_without_tags_has_none
+{
+    string $body = joined([
+        pkt("# service=git-upload-pack\n"),
+        '0000',
+        '0000',
+    ]);
+    array<Tag> $tags = guard advertised($body);
+    expect($tags->count())->is(0 as usize);
+}
+
+#[group: "unit"]
+test an_answer_that_is_no_advertisement_is_refused
+{
+    expect(advertised('<!DOCTYPE html><html>')->failed())->yes();
+    expect(advertised('00ffshort')->failed())->yes();
+}

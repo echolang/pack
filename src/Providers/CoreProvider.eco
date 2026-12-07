@@ -1,0 +1,52 @@
+namespace Pack::Providers;
+
+use container::Container;
+use Pack::Config::PackConfig;
+use Pack::DB::Model::{ApiTokenRepository, DownloadRepository, HandoffRepository, ImportRunRepository, PackageRepository, UserRepository, VendorRepository, VersionRepository};
+use Pack::GitHub::GitHub;
+use Pack::Middleware::RequireUser;
+use Pack::Queues::{JobLane, JobQueue, WorkerLane};
+use Pack::Services::{AccessService, AuthService, ImportService, Keys, PackageService, RegistryService, TokenService};
+
+/**
+ * What every part of pack works with: the repositories, the GitHub client, the queues, the
+ * services (one set per request) and the middleware.
+ */
+public class CoreProvider : nexus::Provider
+{
+    public function register(nexus::App $app) : void
+    {
+        $app->bindRepository<UserRepository>();
+        $app->bindRepository<VendorRepository>();
+        $app->bindRepository<PackageRepository>();
+        $app->bindRepository<VersionRepository>();
+        $app->bindRepository<DownloadRepository>();
+        $app->bindRepository<ImportRunRepository>();
+        $app->bindRepository<ApiTokenRepository>();
+        $app->bindRepository<HandoffRepository>();
+
+        PackConfig $config = $app->get<PackConfig>();
+        $app->instance(GitHub($config->githubToken));
+        $app->instance(Keys($config));
+
+        // imports wait in the database and run on the worker threads of whichever server claims them
+        $app->bindAsyncQueue<WorkerLane>();
+        $app->bindDistributedQueue<JobLane>(store: nexus::work::carbon::Store($app->get<carbon::DB>()))
+            ->into<WorkerLane>();
+
+        $app->bind<PackageService>(scoped: (Container $c) => PackageService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<PackConfig>()));
+        $app->bind<ImportService>(scoped: (Container $c) => ImportService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<UserRepository>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
+        $app->bind<AccessService>(scoped: (Container $c) => AccessService($c->get<GitHub>(), $c->get<Keys>(), $c->get<ImportService>()));
+        $app->bind<TokenService>(scoped: (Container $c) => TokenService($c->get<ApiTokenRepository>(), $c->get<UserRepository>()));
+        $app->bind<AuthService>(scoped: (Container $c) => AuthService($c->get<UserRepository>(), $c->get<HandoffRepository>(), $c->get<nexus::auth::Tokens>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
+        $app->bind<RegistryService>(scoped: (Container $c) => RegistryService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<DownloadRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<PackageService>(), $c->get<ImportService>(), $c->get<AccessService>(), $c->get<JobQueue>()));
+
+        $app->bind<RequireUser>(scoped: (Container $c) => RequireUser($c->get<nexus::auth::Guards>(), $c->get<UserRepository>(), $c->get<TokenService>()));
+    }
+
+    public function commands(nexus::Commands& $cmds) : void
+    {
+        $cmds->add(Pack::Commands::Import());
+        $cmds->add(Pack::Commands::IssueToken());
+    }
+}

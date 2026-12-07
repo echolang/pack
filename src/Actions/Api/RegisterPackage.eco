@@ -1,0 +1,17 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Types::Caller;
+
+/**
+ * `POST /api/v1/packages`: registers a package and reads its tags.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class RegisterPackage : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, nexus::Body<Pack::Inputs::NewPackage> $in) : result<json::Value, nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        return $payload->get<RegistryService>()->register($me, $in->value);
+    }
+}

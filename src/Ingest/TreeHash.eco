@@ -1,0 +1,20 @@
+namespace Pack::Ingest;
+
+internal extern {
+    function pack_tree_sha256(ptr<const uint8> $root, ptr<uint8> $out) : int32;
+}
+
+/**
+ * epm's tree hash (version 2) of the directory `$root`, as `epm verify` computes it: what pack
+ * serves as `dist.tree`. Null when the tree could not be read. c/treehash.c has the format.
+ */
+public function treeHash(const string& $root) : string?
+{
+    string $buf = '';
+    $buf->reserve(65);
+    ptr<uint8> $slot = $buf->spare();
+    if (pack_tree_sha256($root->cstr(), $slot) != 0) {
+        return null;
+    }
+    return str::from($slot);
+}

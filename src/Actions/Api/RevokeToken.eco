@@ -1,0 +1,20 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::TokenService;
+use Pack::Types::Caller;
+
+/**
+ * `DELETE /api/v1/tokens/{id}`: an API token stops working.
+ */
+#[nexus::through: ["Pack::Middleware::RequireUser"]]
+public class RevokeToken : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, int64 $id) : status<nexus::Problem>
+    {
+        Caller $me = try $payload->state<Caller>();
+        if ($me->token) {
+            return .error(.forbidden('tokens are managed on the web'));
+        }
+        return $payload->get<TokenService>()->revoke($me->user, $id);
+    }
+}

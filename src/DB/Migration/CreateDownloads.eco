@@ -1,0 +1,22 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261207100400_create_downloads']
+public class CreateDownloads : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('downloads')
+            ->id()
+            ->bigint('package_id')
+            ->bigint('version_id')
+            ->date('day')
+            ->bigint('count', $default: 0)
+            ->unique(['version_id', 'day'])
+            ->index(['package_id', 'day']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('downloads');
+    }
+}

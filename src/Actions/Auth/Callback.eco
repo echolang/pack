@@ -1,0 +1,48 @@
+namespace Pack::Actions::Auth;
+
+use Pack::Inputs::Callback as Back;
+use Pack::Services::AuthService;
+
+/**
+ * `GET /auth/github/callback`: GitHub sends the browser back here. When the state matches the
+ * cookie, the browser goes on to the web UI with a one-time code; otherwise with an error.
+ */
+public class Callback : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, nexus::QueryOf<Back> $q) : nexus::Response
+    {
+        string $kept = cookie($payload->request->header('Cookie') ?? '', 'pack_state');
+        string $target = '/signed-in?error=failed';
+        if (!$q->value->error->empty()) {
+            $target = '/signed-in?error=access_denied';
+        } else if (!$kept->empty() && !$q->value->code->empty() && crypto::equal($kept, $q->value->state)) {
+            result<string, nexus::Problem> $done = $payload->get<AuthService>()->complete($q->value->code);
+            if ($done->has_value()) {
+                string $code = $done->unwrap();
+                $target = "/signed-in?code={$code}";
+            } else {
+                $payload->log->warn('a GitHub sign-in failed', ['why' => $done->failure()->detail(nexus::Mode::dev)]);
+            }
+        }
+        nexus::Response $r = nexus::Response(redirect: $target);
+        $r->headers->add('Set-Cookie', 'pack_state=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0');
+        $r->header('Cache-Control', 'no-store');
+        $r->header('Referrer-Policy', 'no-referrer');
+        return $r;
+    }
+}
+
+/**
+ * The value of the cookie `$name` in a `Cookie` header, empty when it is not there.
+ */
+internal function cookie(const string& $header, const string& $name) : string
+{
+    foreach (str::split($header, ';') as $piece) {
+        string $pair = str::trim(string($piece));
+        string $prefix = "{$name}=";
+        if ($pair->starts($prefix)) {
+            return string($pair->sub($prefix->size(), $pair->size() - $prefix->size()));
+        }
+    }
+    return '';
+}

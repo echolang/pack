@@ -1,0 +1,53 @@
+namespace Pack::GitHub;
+
+/**
+ * What pack needs to know about a GitHub repository.
+ */
+public struct Repo
+{
+    public int64 $id = 0;
+    public string $owner;
+    public int64 $ownerId = 0;
+
+    /**
+     * `User` or `Organization`.
+     */
+    public string $ownerType = 'User';
+    public string $name;
+    public string $description = '';
+    public string $homepage = '';
+    public string $license = '';
+    public array<string> $topics = [];
+    /**
+     * Whether the repository is private.
+     */
+    public bool $hidden = false;
+    public bool $fork = false;
+
+    /**
+     * Whether the token the repository was read with may push to it or administer it. Both stay
+     * false when it was read without a person's token.
+     */
+    public bool $push = false;
+    public bool $admin = false;
+}
+
+/**
+ * A tag and the commit it points at.
+ */
+public struct Tag
+{
+    public string $name;
+    public string $sha;
+}
+
+/**
+ * Somebody signed in to GitHub.
+ */
+public struct Account
+{
+    public int64 $id = 0;
+    public string $login;
+    public string $name = '';
+    public string $avatarUrl = '';
+}

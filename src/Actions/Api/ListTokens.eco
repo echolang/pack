@@ -1,6 +1,6 @@
 namespace Pack::Actions::Api;
 
-use Pack::Services::{AuthService, RegistryService, TokenService, Views};
+use Pack::Services::{TokenService, Views};
 use Pack::Types::Caller;
 
 /**
@@ -12,9 +12,7 @@ public class ListTokens : nexus::Action
     public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
     {
         Caller $me = try $payload->state<Caller>();
-        if ($me->token) {
-            return .error(.forbidden('tokens are managed on the web'));
-        }
+        try $me->web();
         array<Pack::DB::Model::ApiToken> $all = try $payload->get<TokenService>()->list($me->user);
         array<json::Value> $out = [];
         foreach ($all as const &$t) {

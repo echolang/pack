@@ -6,3 +6,7 @@ web/node_modules/
 web/tsconfig.tsbuildinfo
 .env
 .playwright-mcp/
+.env.*
+!.env.example
+.DS_Store
+plan/

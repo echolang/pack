@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 env:
-  ECHO_VERSION: v0.17.0
+  # the newest Echo release, here and in the image
+  ECHO_VERSION: latest
   HARBOR_API: https://harbor.clancats.io
   HARBOR_WORKSPACE: pack.echoc.dev
 

@@ -15,8 +15,8 @@ epm add echopack/calendar
 | `src/` | the server: nexus on Postgres (carbon), GitHub sign-in, imports as background tasks |
 | `c/treehash.c` | epm's tree hash, byte for byte |
 | `web/` | the web UI: React, Vite, Tailwind, shadcn; embedded into the binary by `scripts/web.sh` |
-| `epack/` | `epack publish` and friends, the CLI that tells pack about new tags |
-| `publish-action/` | the GitHub Action around `epack publish` |
+| `epack/` | `epack publish` and friends, the CLI that tells pack about new tags; every change on master is released as a binary |
+| `publish-action/` | the GitHub Action around `epack publish`; it downloads epack's release binary |
 | `docs/` | the protocol, publishing, running pack |
 
 ```bash
@@ -37,4 +37,3 @@ The endpoints:
 | `/api/v1/...` | search, package pages, stats and overview, tokens, register, publish, sync, yank, abandon; every request signed with a session ([docs/protocol.md](docs/protocol.md#calling-the-api)) |
 
 Running it: [docs/deploy.md](docs/deploy.md). Publishing: [docs/publishing.md](docs/publishing.md).
-The plan and its phases: [plan/pack.md](plan/pack.md).

@@ -47,10 +47,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: echopack/pack/publish-action@v1
+      - uses: echolang/pack/publish-action@master
         with:
           token: ${{ secrets.PACK_TOKEN }}
 ```
+
+The action downloads a released epack binary (Linux x86_64 and arm64, macOS arm64), checks it
+against the release's SHA256SUMS and runs it, so the job needs no Echo toolchain and finishes in
+seconds. Anywhere else it builds epack from source. See
+[publish-action/README.md](../publish-action/README.md) for its inputs.
+
+### epack itself
+
+Every change to `epack/` on master is released as `epack-v<version>` on
+[GitHub](https://github.com/echolang/pack/releases), as a tarball per platform:
+
+```bash
+curl -fsSL https://github.com/echolang/pack/releases/latest/download/epack-macos-arm64.tar.gz | tar -xz
+./epack --version
+```
+
+The binary links the system's libcurl (`libcurl4` on Debian and Ubuntu). To build it yourself:
+`cd epack && epm install && echoc build --release`.
 
 ### Sync now
 

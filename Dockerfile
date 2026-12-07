@@ -5,15 +5,18 @@
 # epm's repository support shipped with), or packages that use them fail to import.
 
 FROM debian:bookworm-slim AS build
-ARG ECHO_VERSION=0.17.0
+# the newest release unless a version (0.17.0) is given
+ARG ECHO_VERSION=latest
 ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends clang libcurl4-openssl-dev ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     case "$TARGETARCH" in arm64) arch=arm64 ;; *) arch=x86_64 ;; esac; \
+    release="download/v${ECHO_VERSION}"; \
+    [ "$ECHO_VERSION" = latest ] && release=latest/download; \
     mkdir /opt/echo; \
-    curl -fsSL "https://github.com/echolang/echo/releases/download/v${ECHO_VERSION}/echo-linux-${arch}.tar.gz" | tar -xz -C /opt/echo
+    curl -fsSL "https://github.com/echolang/echo/releases/${release}/echo-linux-${arch}.tar.gz" | tar -xz -C /opt/echo
 WORKDIR /src
 COPY . .
 # .nexus/ and .carbon/ come generated with the context, so the build needs no hooks

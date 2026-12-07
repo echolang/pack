@@ -28,16 +28,30 @@ public class Caller
         $this->session = $session;
     }
 
-    public const function allows(const string& $scope) : bool
+    /**
+     * Refuses a token session whose token lacks `$scope`; a web session may do everything.
+     */
+    public const function require(const string& $scope) : status<nexus::Problem>
     {
         if (!$this->token) {
-            return true;
+            return .ok();
         }
         foreach ($this->scopes as const &$s) {
             if ($s == $scope) {
-                return true;
+                return .ok();
             }
         }
-        return false;
+        return .error(.forbidden("the token has no {$scope} scope"));
+    }
+
+    /**
+     * Refuses a token session: what only a person on the web may do, like managing tokens.
+     */
+    public const function web() : status<nexus::Problem>
+    {
+        if ($this->token) {
+            return .error(.forbidden('tokens are managed on the web'));
+        }
+        return .ok();
     }
 }

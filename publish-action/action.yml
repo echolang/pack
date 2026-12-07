@@ -1,6 +1,6 @@
 name: Publish to pack
 description: Tell pack (pack.echoc.dev) about the version tag this workflow runs on
-author: echopack
+author: echolang
 
 branding:
   icon: package
@@ -26,30 +26,92 @@ inputs:
     description: The pack to publish to
     required: false
     default: https://pack.echoc.dev
+  epack-version:
+    description: The epack release to download (0.1.3), or latest
+    required: false
+    default: latest
+  from-source:
+    description: Build epack from this action's source instead of downloading a release
+    required: false
+    default: "false"
   echo-version:
-    description: The Echo release that builds epack
+    description: The Echo release that builds epack, when it is built from source
     required: false
     default: latest
 
 runs:
   using: composite
   steps:
+    # a released binary for Linux x86_64/arm64 and macOS arm64; anything else builds from source
+    - name: Download epack
+      id: download
+      shell: bash
+      env:
+        EPACK_VERSION: ${{ inputs.epack-version }}
+        FROM_SOURCE: ${{ inputs.from-source }}
+        RELEASES: https://github.com/echolang/pack/releases
+      run: |
+        set -uo pipefail
+        fallback() {
+          echo "::notice::epack: $1, building it from source"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        }
+        [ "$FROM_SOURCE" = true ] && fallback "from-source is set"
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   asset=epack-linux-x86_64 ;;
+          Linux-ARM64) asset=epack-linux-arm64 ;;
+          macOS-ARM64) asset=epack-macos-arm64 ;;
+          *) fallback "no release for $RUNNER_OS $RUNNER_ARCH" ;;
+        esac
+        version="${EPACK_VERSION#v}"
+        if [ "$version" = latest ]; then
+          base="$RELEASES/latest/download"
+        else
+          base="$RELEASES/download/epack-v$version"
+        fi
+        dir="$RUNNER_TEMP/epack-bin"
+        rm -rf "$dir" && mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/$asset.tar.gz" "$base/$asset.tar.gz" \
+          && curl -fsSL --retry 3 -o "$dir/SHA256SUMS" "$base/SHA256SUMS" \
+          || fallback "$asset could not be downloaded from $base"
+        if command -v sha256sum >/dev/null; then
+          sum() { sha256sum "$1"; }
+        else
+          sum() { shasum -a 256 "$1"; }
+        fi
+        expected=$(awk -v f="$asset.tar.gz" '$2 == f { print $1 }' "$dir/SHA256SUMS")
+        actual=$(cd "$dir" && sum "$asset.tar.gz" | awk '{ print $1 }')
+        if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+          echo "::error::epack: the checksum of $asset.tar.gz does not match SHA256SUMS"
+          exit 1
+        fi
+        tar -xzf "$dir/$asset.tar.gz" -C "$dir" || fallback "$asset.tar.gz could not be unpacked"
+        "$dir/epack" --version >/dev/null 2>&1 || fallback "the downloaded epack does not run here"
+        echo "epack $("$dir/epack" --version) from $base"
+        echo "bin=$dir/epack" >> "$GITHUB_OUTPUT"
+
     - name: Set up Echo
+      if: steps.download.outputs.fallback == 'true'
       uses: echolang/setup-echo@v1
       with:
         version: ${{ inputs.echo-version }}
 
     - name: Build epack
+      id: build
+      if: steps.download.outputs.fallback == 'true'
       shell: bash
       working-directory: ${{ github.action_path }}/../epack
       run: |
         epm install
-        echoc build -o "$RUNNER_TEMP/epack"
+        echoc build --release -o "$RUNNER_TEMP/epack-src/epack"
+        echo "bin=$RUNNER_TEMP/epack-src/epack" >> "$GITHUB_OUTPUT"
 
     - name: Publish
       shell: bash
       working-directory: ${{ inputs.directory }}
       env:
+        EPACK: ${{ steps.download.outputs.bin || steps.build.outputs.bin }}
         PACK_TOKEN: ${{ inputs.token }}
         PACK_URL: ${{ inputs.repository }}
         INPUT_TAG: ${{ inputs.tag }}
@@ -62,4 +124,4 @@ runs:
         args=()
         [ -n "$tag" ] && args+=(--tag "$tag")
         [ -n "$INPUT_ONLY" ] && args+=(--only "$INPUT_ONLY")
-        "$RUNNER_TEMP/epack" publish "${args[@]}"
+        "$EPACK" publish "${args[@]}"

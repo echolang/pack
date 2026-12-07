@@ -1,8 +1,7 @@
-import { useEffect, useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from './States'
 import { ago, plural } from '@/lib/format'
-import { useRun } from '@/lib/queries'
+import { useRun, useRunFinished } from '@/lib/queries'
 import type { Run, RunStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +12,7 @@ const tone: Record<RunStatus, 'default' | 'signal' | 'positive' | 'negative'> = 
   failed: 'negative',
 }
 
-export function RunStatusBadge({ status }: { status: RunStatus }) {
+function RunStatusBadge({ status }: { status: RunStatus }) {
   return (
     <Badge variant={tone[status]}>
       <span
@@ -53,16 +52,8 @@ export function RunSummary({ run }: { run: Run }) {
 /** Follows one import run until it is done or failed, then calls `onFinish` once. */
 export function RunPanel({ id, onFinish, className }: { id: number; onFinish?: (run: Run) => void; className?: string }) {
   const run = useRun(id)
-  const reported = useRef(false)
   const status = run.data?.status
-
-  useEffect(() => {
-    if (!run.data || reported.current) return
-    if (status === 'done' || status === 'failed') {
-      reported.current = true
-      onFinish?.(run.data)
-    }
-  }, [status, run.data, onFinish])
+  useRunFinished(run.data, onFinish)
 
   return (
     <div className={cn('frame p-3', className)} aria-live="polite">

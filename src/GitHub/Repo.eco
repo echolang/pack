@@ -8,11 +8,6 @@ public struct Repo
     public int64 $id = 0;
     public string $owner;
     public int64 $ownerId = 0;
-
-    /**
-     * `User` or `Organization`.
-     */
-    public string $ownerType = 'User';
     public string $name;
     public string $description = '';
     public string $homepage = '';
@@ -22,14 +17,12 @@ public struct Repo
      * Whether the repository is private.
      */
     public bool $hidden = false;
-    public bool $fork = false;
 
     /**
-     * Whether the token the repository was read with may push to it or administer it. Both stay
-     * false when it was read without a person's token.
+     * Whether the token the repository was read with may push to it. Stays false when it was read
+     * without a person's token.
      */
     public bool $push = false;
-    public bool $admin = false;
 }
 
 /**

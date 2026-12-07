@@ -12,9 +12,7 @@ public class RevokeToken : nexus::Action
     public function handle(nexus::Payload& $payload, int64 $id) : status<nexus::Problem>
     {
         Caller $me = try $payload->state<Caller>();
-        if ($me->token) {
-            return .error(.forbidden('tokens are managed on the web'));
-        }
+        try $me->web();
         return $payload->get<TokenService>()->revoke($me->user, $id);
     }
 }

@@ -1,7 +1,5 @@
 namespace Pack::Web;
 
-use Pack::DB::Model::Package;
-
 /**
  * Serves the embedded web UI: its hashed files under `/assets/`, cached for a year, and
  * `index.html` for every other page, which the UI routes itself. A package page gets its title and
@@ -9,10 +7,7 @@ use Pack::DB::Model::Package;
  */
 public struct Static
 {
-    public static function policy() : string
-    {
-        return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://github.com https://raw.githubusercontent.com https://img.shields.io; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
-    }
+    public const POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://github.com https://raw.githubusercontent.com https://img.shields.io; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
     public static function asset(nexus::Payload& $payload, const string& $path) : nexus::Response
     {
@@ -78,7 +73,7 @@ public struct Static
 
     public static function secure(nexus::Response& $r) : void
     {
-        $r->header('Content-Security-Policy', Static::policy());
+        $r->header('Content-Security-Policy', Static::POLICY);
         $r->header('X-Frame-Options', 'DENY');
         $r->header('X-Content-Type-Options', 'nosniff');
         $r->header('Referrer-Policy', 'strict-origin-when-cross-origin');

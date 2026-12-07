@@ -4,3 +4,12 @@ ecobuild/
 web/node_modules/
 epack/ecobuild/
 epack/vendor/
+# not part of the build: only src/, c/, the generated code, vendor/ and web/dist/ are
+.git/
+.github/
+docs/
+epack/
+publish-action/
+web/src/
+web/public/
+web/scripts/

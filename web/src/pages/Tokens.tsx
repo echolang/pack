@@ -14,7 +14,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { RequireAuth } from '@/components/RequireAuth'
 import { CodeBlock, Command } from '@/components/Snippet'
 import { CopyButton } from '@/components/CopyButton'
-import { EmptyState, ErrorNote, problemText } from '@/components/States'
+import { EmptyState, ErrorNote, toastProblem } from '@/components/States'
 import { api } from '@/lib/api'
 import { ago, date } from '@/lib/format'
 import { useTokens } from '@/lib/queries'
@@ -34,13 +34,13 @@ const lifetimes = [
   { days: 0, label: 'Never' },
 ]
 
-export const actionYaml = `on: { push: { tags: ['v*'] } }
+const actionYaml = `on: { push: { tags: ['v*'] } }
 jobs:
   pack:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: echopack/pack/publish-action@v1
+      - uses: echolang/pack/publish-action@master
         with: { token: \${{ secrets.PACK_TOKEN }} }`
 
 export function Tokens() {
@@ -49,7 +49,7 @@ export function Tokens() {
 }
 
 function TokensView() {
-  const tokens = useTokens(true)
+  const tokens = useTokens()
   const [created, setCreated] = useState<string | null>(null)
 
   return (
@@ -113,10 +113,7 @@ function TokenRow({ token }: { token: Token }) {
       setConfirm(false)
       void client.invalidateQueries({ queryKey: ['tokens'] })
     },
-    onError: (e) => {
-      const p = problemText(e)
-      toast.error(p.title, { description: p.detail })
-    },
+    onError: toastProblem,
   })
 
   return (

@@ -33,11 +33,9 @@ public class GitHub
         $r->description = Jsons::str($doc, 'description');
         $r->homepage = Jsons::str($doc, 'homepage');
         $r->hidden = Jsons::bool($doc, 'private');
-        $r->fork = Jsons::bool($doc, 'fork');
         json::Value $owned = $doc->get('owner') ?? json::object();
         $r->owner = Jsons::str($owned, 'login');
         $r->ownerId = Jsons::int($owned, 'id');
-        $r->ownerType = Jsons::str($owned, 'type', 'User');
         json::Value $license = $doc->get('license') ?? json::object();
         $r->license = Jsons::str($license, 'spdx_id');
         if ($r->license == 'NOASSERTION') {
@@ -48,7 +46,6 @@ public class GitHub
         }
         json::Value $perms = $doc->get('permissions') ?? json::object();
         $r->push = Jsons::bool($perms, 'push') || Jsons::bool($perms, 'maintain') || Jsons::bool($perms, 'admin');
-        $r->admin = Jsons::bool($perms, 'admin');
         if ($r->id == 0 || $r->owner->empty()) {
             return .error(.garbled('the repository has no id or owner'));
         }
@@ -100,10 +97,7 @@ public class GitHub
     public function user(const string& $token) : result<Account, GitHubError>
     {
         json::Value $doc = try $this->send(.get("{$this->api}/user"), $token);
-        Account $a = Account($login: Jsons::str($doc, 'login'));
-        $a->id = Jsons::int($doc, 'id');
-        $a->name = Jsons::str($doc, 'name');
-        $a->avatarUrl = Jsons::str($doc, 'avatar_url');
+        Account $a = account($doc);
         if ($a->id == 0) {
             return .error(.garbled('the user has no id'));
         }
@@ -118,21 +112,12 @@ public class GitHub
     {
         result<json::Value, GitHubError> $got = $this->send(.get("{$this->api}/users/{$login}"), $token);
         json::Value $doc = guard $got else ($e) {
-            bool $missing = match ($e) {
-                .refused($s, $m) => $s == 404,
-                .unreachable($d) => false,
-                .garbled($d) => false,
-            };
-            if ($missing) {
+            if ($e->status() == 404) {
                 return .ok(null);
             }
             return .error($e);
         };
-        Account $a = Account($login: Jsons::str($doc, 'login'));
-        $a->id = Jsons::int($doc, 'id');
-        $a->name = Jsons::str($doc, 'name');
-        $a->avatarUrl = Jsons::str($doc, 'avatar_url');
-        $a->type = Jsons::str($doc, 'type', 'User');
+        Account $a = account($doc);
         if ($a->id == 0 || $a->login->empty()) {
             return .error(.garbled('the account has no id or login'));
         }
@@ -148,12 +133,7 @@ public class GitHub
         result<json::Value, GitHubError> $got = $this->send(.get("{$this->api}/user/memberships/orgs/{$org}"), $token);
         json::Value $doc = guard $got else ($e) {
             // GitHub answers 404 for an organization the person is not a member of
-            bool $outsider = match ($e) {
-                .refused($s, $m) => $s == 404 || $s == 403,
-                .unreachable($d) => false,
-                .garbled($d) => false,
-            };
-            if ($outsider) {
+            if ($e->status() == 404 || $e->status() == 403) {
                 return .ok(false);
             }
             return .error($e);
@@ -325,4 +305,17 @@ internal function refLine(const string& $body, usize $at, usize $size) : string
         $end++;
     }
     return string($body->sub($at, $end - $at));
+}
+
+/**
+ * The user or organization a GitHub API document describes.
+ */
+internal function account(const json::Value& $doc) : Account
+{
+    Account $a = Account($login: Jsons::str($doc, 'login'));
+    $a->id = Jsons::int($doc, 'id');
+    $a->name = Jsons::str($doc, 'name');
+    $a->avatarUrl = Jsons::str($doc, 'avatar_url');
+    $a->type = Jsons::str($doc, 'type', 'User');
+    return $a;
 }

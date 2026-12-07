@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: echopack/pack/publish-action@v1
+      - uses: echolang/pack/publish-action@master
         with: { token: \${{ secrets.PACK_TOKEN }} }
 \`\`\`
 

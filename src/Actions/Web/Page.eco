@@ -17,13 +17,10 @@ public class Page : nexus::Action
         }
         if ($rest->starts('packages/')) {
             string $name = string($rest->sub(9, $rest->size() - 9));
-            result<Package?, nexus::Problem> $found = $payload->get<PackageService>()->named($name);
-            if ($found->has_value()) {
-                Package? $p = $found->unwrap();
-                if ($p != null) {
-                    Package $pkg = guard $p;
-                    return Static::index("{$pkg->name} · pack", $pkg->description);
-                }
+            Package? $p = $payload->get<PackageService>()->named($name)->or(null);
+            if ($p != null) {
+                Package $pkg = guard $p;
+                return Static::index("{$pkg->name} · pack", $pkg->description);
             }
         }
         return Static::index('', 'The Echo package repository: find, install and publish Echo packages.');

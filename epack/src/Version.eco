@@ -1,0 +1,10 @@
+namespace epack;
+
+/**
+ * epack's version. The release workflow (.github/workflows/epack.yml) writes the released one here
+ * before it builds; major.minor follow module.eco's #[version:].
+ */
+public function version() : string
+{
+    return '0.1.0';
+}

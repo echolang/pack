@@ -3,7 +3,7 @@ export type ThemePref = 'light' | 'dark' | 'system'
 const KEY = 'pack.theme'
 const media = () => window.matchMedia('(prefers-color-scheme: dark)')
 
-export function themePref(): ThemePref {
+function themePref(): ThemePref {
   try {
     const v = localStorage.getItem(KEY)
     return v === 'light' || v === 'dark' ? v : 'system'

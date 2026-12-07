@@ -33,10 +33,7 @@ public struct Semver
                 return null;
             }
         }
-        array<string> $parts = [];
-        foreach (str::split($text, '.') as $piece) {
-            $parts[] = string($piece);
-        }
+        array<string> $parts = str::split($text, '.')->owned();
         if ($parts->count() != 3) {
             return null;
         }

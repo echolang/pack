@@ -10,8 +10,17 @@ public class Discovery : nexus::Action
     public function handle(nexus::Payload& $payload) : nexus::Response
     {
         nexus::Response $r = nexus::Response(json: $payload->get<PackageService>()->discovery());
-        $r->header('Cache-Control', 'public, max-age=3600');
-        $r->header('Access-Control-Allow-Origin', '*');
+        shared($r, 3600);
         return $r;
     }
+}
+
+/**
+ * Marks an answer of the repository protocol as public: any cache may keep it for `$seconds`, and
+ * a page on any origin may read it.
+ */
+internal function shared(nexus::Response& $r, int64 $seconds) : void
+{
+    $r->header('Cache-Control', "public, max-age={$seconds}");
+    $r->header('Access-Control-Allow-Origin', '*');
 }

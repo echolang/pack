@@ -31,8 +31,7 @@ public class Metadata : nexus::Action
         }
         nexus::Response $r = nexus::Response(200, $body, type: 'application/json');
         $r->header('ETag', $etag);
-        $r->header('Cache-Control', 'public, max-age=60');
-        $r->header('Access-Control-Allow-Origin', '*');
+        shared($r, 60);
         return .ok($r);
     }
 }

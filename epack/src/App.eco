@@ -28,69 +28,51 @@ public struct App
 
     public constructor()
     {
-        command::Command $cmd = command::Command('epack', '0.1.0', 'publish Echo packages to pack');
+        command::Command $cmd = command::Command('epack', version(), 'publish Echo packages to pack');
         $cmd->tail(false);
 
-        command::Subcommand $login = $cmd->command('login', 'keep an API token for pack', 'Keep an API token for the repository, in ~/.config/echo/epack.json (only you may read it).\nMake one at https://pack.echoc.dev/tokens. Without --token, epack asks for it.\nIn CI, set PACK_TOKEN instead: it wins over the saved token.');
-        command::Subcommand $logout = $cmd->command('logout', 'forget the saved token', 'Forget the token saved for the repository. The token itself still works until you revoke it on the web.');
-        command::Subcommand $whoami = $cmd->command('whoami', 'who the token belongs to', 'Ask pack who the token belongs to.');
-        command::Subcommand $publish = $cmd->command('publish', 'tell pack about a tag', 'Tell pack about a version tag of this checkout. pack reads the tag from GitHub, hashes the tarball and lists the version; nothing is uploaded.\nThe repository is origin\'s GitHub URL, the tag is the one HEAD points at (or --tag), and the packages are this module and the members of its #[workspace:] (or --only). A package pack does not know yet is registered under owner/repo[/dir].\n  git tag v1.2.0 && git push origin v1.2.0\n  epack publish');
-        command::Subcommand $sync = $cmd->command('sync', 'read every tag of a package again', 'Ask pack to read every tag of the package\'s repository again, as "Sync now" on the web does.');
-        $cmd->positional($sync, '<name>', 'the package', 'Like echopack/calendar.', 1, 1, 'What it works on');
-        command::Subcommand $yank = $cmd->command('yank', 'stop new installs of a version', 'New resolves skip a yanked version; a lock file that names it still installs it.\n  epack yank acme/billing 2.0.1 --reason "breaks on Windows"');
-        $cmd->positional($yank, '<name> <version>', 'the package and the version', 'Like acme/billing 2.0.1.', 2, 2, 'What it works on');
-        command::Subcommand $unyank = $cmd->command('unyank', 'take a yank back', 'Let new resolves pick the version again.');
-        $cmd->positional($unyank, '<name> <version>', 'the package and the version', 'Like acme/billing 2.0.1.', 2, 2, 'What it works on');
-        command::Subcommand $info = $cmd->command('info', 'a package and its versions', 'Print a package, its versions and their hashes as pack lists them.');
-        $cmd->positional($info, '<name>', 'the package', 'Like echopack/calendar.', 1, 1, 'What it works on');
-        command::Subcommand $search = $cmd->command('search', 'find packages', 'Search names, descriptions and keywords.');
-        $cmd->positional($search, '<query>', 'what to look for', 'One or more words.', 1, 1, 'What it works on');
+        $this->login = $cmd->command('login', 'keep an API token for pack', 'Keep an API token for the repository, in ~/.config/echo/epack.json (only you may read it).\nMake one at https://pack.echoc.dev/tokens. Without --token, epack asks for it.\nIn CI, set PACK_TOKEN instead: it wins over the saved token.');
+        $this->logout = $cmd->command('logout', 'forget the saved token', 'Forget the token saved for the repository. The token itself still works until you revoke it on the web.');
+        $this->whoami = $cmd->command('whoami', 'who the token belongs to', 'Ask pack who the token belongs to.');
+        $this->publish = $cmd->command('publish', 'tell pack about a tag', 'Tell pack about a version tag of this checkout. pack reads the tag from GitHub, hashes the tarball and lists the version; nothing is uploaded.\nThe repository is origin\'s GitHub URL, the tag is the one HEAD points at (or --tag), and the packages are this module and the members of its #[workspace:] (or --only). A package pack does not know yet is registered under owner/repo[/dir].\n  git tag v1.2.0 && git push origin v1.2.0\n  epack publish');
+        $this->sync = $cmd->command('sync', 'read every tag of a package again', 'Ask pack to read every tag of the package\'s repository again, as "Sync now" on the web does.');
+        $cmd->positional($this->sync, '<name>', 'the package', 'Like echopack/calendar.', 1, 1, 'What it works on');
+        $this->yank = $cmd->command('yank', 'stop new installs of a version', 'New resolves skip a yanked version; a lock file that names it still installs it.\n  epack yank acme/billing 2.0.1 --reason "breaks on Windows"');
+        $cmd->positional($this->yank, '<name> <version>', 'the package and the version', 'Like acme/billing 2.0.1.', 2, 2, 'What it works on');
+        $this->unyank = $cmd->command('unyank', 'take a yank back', 'Let new resolves pick the version again.');
+        $cmd->positional($this->unyank, '<name> <version>', 'the package and the version', 'Like acme/billing 2.0.1.', 2, 2, 'What it works on');
+        $this->info = $cmd->command('info', 'a package and its versions', 'Print a package, its versions and their hashes as pack lists them.');
+        $cmd->positional($this->info, '<name>', 'the package', 'Like echopack/calendar.', 1, 1, 'What it works on');
+        $this->search = $cmd->command('search', 'find packages', 'Search names, descriptions and keywords.');
+        $cmd->positional($this->search, '<query>', 'what to look for', 'One or more words.', 1, 1, 'What it works on');
 
-        command::Arg $repository = $cmd->arg('repository', 'r', '<url>', 'the pack to talk to');
-        $cmd->fallback($repository, '');
-        $cmd->describe($repository, 'Defaults to PACK_URL, then https://pack.echoc.dev.');
-        array<command::Subcommand> $every = [$login, $logout, $whoami, $publish, $sync, $yank, $unyank, $info, $search];
+        $this->repository = $cmd->arg('repository', 'r', '<url>', 'the pack to talk to');
+        $cmd->fallback($this->repository, '');
+        $cmd->describe($this->repository, 'Defaults to PACK_URL, then https://pack.echoc.dev.');
+        array<command::Subcommand> $every = [$this->login, $this->logout, $this->whoami, $this->publish, $this->sync, $this->yank, $this->unyank, $this->info, $this->search];
         foreach ($every as const &$sub) {
-            $cmd->accept($repository, $sub);
+            $cmd->accept($this->repository, $sub);
         }
-        command::Arg $token = $cmd->arg('token', '', '<token>', 'the API token to keep');
-        $cmd->accept($token, $login);
-        $cmd->fallback($token, '');
-        command::Arg $tag = $cmd->arg('tag', 't', '<tag>', 'the tag to publish instead of HEAD\'s');
-        $cmd->accept($tag, $publish);
-        $cmd->fallback($tag, '');
-        command::Arg $only = $cmd->arg('only', '', '<dir>', 'publish only this package directory');
-        $cmd->accept($only, $publish);
-        $cmd->fallback($only, '');
-        $cmd->describe($only, 'A directory relative to the module, like modules/http; "." for the module itself.');
-        command::Arg $module = $cmd->arg('module', 'm', '<dir>', 'the project, when it is not the working directory');
-        $cmd->accept($module, $publish);
-        $cmd->fallback($module, '.');
-        command::Arg $reason = $cmd->arg('reason', '', '<text>', 'why, shown next to the yanked version');
-        $cmd->accept($reason, $yank);
-        $cmd->fallback($reason, '');
-        command::Flag $dryRun = $cmd->flag('dry-run', 'n', 'say what would be published, send nothing');
-        $cmd->accept($dryRun, $publish);
-        command::Flag $noWait = $cmd->flag('no-wait', '', 'do not wait for pack to read the tag');
-        $cmd->accept($noWait, $publish);
-
+        $this->token = $cmd->arg('token', '', '<token>', 'the API token to keep');
+        $cmd->accept($this->token, $this->login);
+        $cmd->fallback($this->token, '');
+        $this->tag = $cmd->arg('tag', 't', '<tag>', 'the tag to publish instead of HEAD\'s');
+        $cmd->accept($this->tag, $this->publish);
+        $cmd->fallback($this->tag, '');
+        $this->only = $cmd->arg('only', '', '<dir>', 'publish only this package directory');
+        $cmd->accept($this->only, $this->publish);
+        $cmd->fallback($this->only, '');
+        $cmd->describe($this->only, 'A directory relative to the module, like modules/http; "." for the module itself.');
+        $this->module = $cmd->arg('module', 'm', '<dir>', 'the project, when it is not the working directory');
+        $cmd->accept($this->module, $this->publish);
+        $cmd->fallback($this->module, '.');
+        $this->reason = $cmd->arg('reason', '', '<text>', 'why, shown next to the yanked version');
+        $cmd->accept($this->reason, $this->yank);
+        $cmd->fallback($this->reason, '');
+        $this->dryRun = $cmd->flag('dry-run', 'n', 'say what would be published, send nothing');
+        $cmd->accept($this->dryRun, $this->publish);
+        $this->noWait = $cmd->flag('no-wait', '', 'do not wait for pack to read the tag');
+        $cmd->accept($this->noWait, $this->publish);
         $this->cmd = $cmd;
-        $this->login = $login;
-        $this->logout = $logout;
-        $this->whoami = $whoami;
-        $this->publish = $publish;
-        $this->sync = $sync;
-        $this->yank = $yank;
-        $this->unyank = $unyank;
-        $this->info = $info;
-        $this->search = $search;
-        $this->repository = $repository;
-        $this->token = $token;
-        $this->tag = $tag;
-        $this->only = $only;
-        $this->module = $module;
-        $this->reason = $reason;
-        $this->dryRun = $dryRun;
-        $this->noWait = $noWait;
     }
 }

@@ -80,10 +80,9 @@ public class TokenService
 
     internal static function expired(const ApiToken& $t) : bool
     {
-        if ($t->expiresAt == null) {
+        time::timestamp $until = guard $t->expiresAt else {
             return false;
-        }
-        time::timestamp $until = guard $t->expiresAt;
+        };
         return $until < time::timestamp::now();
     }
 

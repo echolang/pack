@@ -85,7 +85,8 @@ public struct Pack
     internal function send(curl::Request $r) : result<json::Value, Failure>
     {
         $r->header('Accept', 'application/json');
-        $r->header('User-Agent', 'epack/0.1.0');
+        string $v = version();
+        $r->header('User-Agent', "epack/{$v}");
         $r->timeout(60000);
         $r->connectTimeout(10000);
         curl::Response $res = guard curl::send($r) else ($e) {
@@ -117,15 +118,10 @@ public function text(const json::Value& $doc, const string& $key) : string
     json::Value $v = guard $doc->get($key) else {
         return '';
     };
-    string? $s = $v->asStr();
-    if ($s != null) {
-        string $found = guard $s;
-        return $found;
-    }
     if ($v->isNull()) {
         return '';
     }
-    return json::dump($v);
+    return $v->asStr() ?? json::dump($v);
 }
 
 public function list(const json::Value& $doc, const string& $key) : array<json::Value>

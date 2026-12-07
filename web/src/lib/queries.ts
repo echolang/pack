@@ -1,6 +1,12 @@
+import { useEffect, useRef } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api, ApiError, namePath, signedIn } from './api'
 import type { Overview, Page, PackageDetail, Run, Stats, Token, User, Vendor } from './types'
+
+/** Retry twice, but not a 404: what is missing stays missing. */
+function retryUnlessMissing(failures: number, error: Error): boolean {
+  return !(error instanceof ApiError && error.status === 404) && failures < 2
+}
 
 export function useMe() {
   return useQuery({
@@ -48,7 +54,7 @@ export function usePackage(name: string) {
   return useQuery({
     queryKey: ['package', name],
     queryFn: () => api<PackageDetail>(`package/${namePath(name)}`),
-    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
+    retry: retryUnlessMissing,
   })
 }
 
@@ -81,29 +87,37 @@ export function useRun(id: number | null) {
   })
 }
 
-export function useVendor(name: string, page: number) {
+/** Calls `onFinish` once when `run` is done or failed; once more for each later run. */
+export function useRunFinished(run: Run | undefined, onFinish?: (run: Run) => void) {
+  const reported = useRef<number | null>(null)
+  useEffect(() => {
+    if (!run || reported.current === run.id) return
+    if (run.status === 'done' || run.status === 'failed') {
+      reported.current = run.id
+      onFinish?.(run)
+    }
+  }, [run, onFinish])
+}
+
+export function useVendor(name: string) {
   return useQuery({
-    queryKey: ['vendor', name, page],
-    queryFn: () => api<Vendor>(`vendors/${encodeURIComponent(name)}?page=${page}`),
-    placeholderData: keepPreviousData,
-    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
+    queryKey: ['vendor', name],
+    queryFn: () => api<Vendor>(`vendors/${encodeURIComponent(name)}`),
+    retry: retryUnlessMissing,
   })
 }
 
-export function useMine(page: number, enabled: boolean) {
+export function useMine() {
   return useQuery({
-    queryKey: ['mine', page],
-    queryFn: () => api<Page>(`mine?page=${page}`),
-    enabled,
-    placeholderData: keepPreviousData,
+    queryKey: ['mine'],
+    queryFn: () => api<Page>('mine'),
   })
 }
 
-export function useTokens(enabled: boolean) {
+export function useTokens() {
   return useQuery({
     queryKey: ['tokens'],
     queryFn: () => api<{ tokens: Token[] }>('tokens'),
-    enabled,
     retry: false,
   })
 }

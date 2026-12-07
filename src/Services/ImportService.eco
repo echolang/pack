@@ -5,7 +5,7 @@ use Pack::Config::PackConfig;
 use Pack::DB::Model::{ImportRun, ImportRunRepository, Package, PackageRepository, PackageTable, User, UserRepository, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
 use Pack::GitHub::{Account, GitHub, Repo, Tag};
 use Pack::Ingest::{Manifest, Unpacked};
-use Pack::Support::{Names, Semver};
+use Pack::Support::{Names, Semver, cut};
 
 /**
  * `owner/repo` on GitHub.
@@ -107,10 +107,7 @@ public class ImportService
         if ($rest->ends('.git')) {
             $rest = string($rest->sub(0, $rest->size() - 4));
         }
-        array<string> $parts = [];
-        foreach (str::split($rest, '/') as $piece) {
-            $parts[] = string($piece);
-        }
+        array<string> $parts = str::split($rest, '/')->owned();
         if ($parts->count() != 2 || !plain($parts[0]) || !plain($parts[1])) {
             return null;
         }
@@ -125,12 +122,7 @@ public class ImportService
     {
         result<Repo, Pack::GitHub::GitHubError> $got = $this->github->repo($ref->owner, $ref->name, $token);
         Repo $repo = guard $got else ($e) {
-            bool $missing = match ($e) {
-                .refused($s, $m) => $s == 404,
-                .unreachable($d) => false,
-                .garbled($d) => false,
-            };
-            if ($missing) {
+            if ($e->status() == 404) {
                 return .error(.notFound("the GitHub repository {$ref->owner}/{$ref->name}"));
             }
             return .error(.unavailable("{$e}"));
@@ -258,22 +250,16 @@ public class ImportService
         map<int64, map<string, bool>> $have = try $this->stored($packages);
         map<int64, Imported> $best = map<int64, Imported>();
         foreach ($tagged as const &$t) {
-            array<usize> $needed = [];
-            usize $i = 0;
-            while ($i < $packages->count()) {
-                bool $known = false;
-                if ($have->has($packages[$i]->id)) {
-                    $known = $have->at($packages[$i]->id)->has($t->version->text());
+            array<Package> $needed = [];
+            foreach ($packages as const &$p) {
+                if (!$have->has($p->id) || !$have->at($p->id)->has($t->version->text())) {
+                    $needed[] = $p;
                 }
-                if (!$known) {
-                    $needed[] = $i;
-                }
-                $i++;
             }
             if ($needed->count() == 0) {
                 continue;
             }
-            try $this->tag($repo, $t, $packages, $needed, $run, $best);
+            try $this->tag($repo, $t, $needed, $run, $best);
         }
 
         foreach ($packages as &$p) {
@@ -386,9 +372,7 @@ public class ImportService
         Account? $admin = null;
         if ($held != null) {
             Vendor $v = guard $held;
-            Account $owner = Account($login: $v->githubOwner);
-            $owner->id = $v->githubOwnerId;
-            $admin = $owner;
+            $admin = Account($id: $v->githubOwnerId, $login: $v->githubOwner);
         }
         string $url = Pack::Ingest::codeload($repo->owner, $repo->name, $newest->tag->sha);
         Unpacked $u = guard Pack::Ingest::unpack($this->github, $url, $this->most()) else ($e) {
@@ -448,9 +432,9 @@ public class ImportService
     }
 
     /**
-     * Reads one tag for the packages at `$needed`: one download, then a version per package.
+     * Reads one tag for the packages `$needed`: one download, then a version per package.
      */
-    internal function tag(const Repo& $repo, const Tagged& $t, const array<Package>& $packages, const array<usize>& $needed, ImportRun& $run, map<int64, Imported>& $best) : status<nexus::Problem>
+    internal function tag(const Repo& $repo, const Tagged& $t, const array<Package>& $needed, ImportRun& $run, map<int64, Imported>& $best) : status<nexus::Problem>
     {
         string $url = Pack::Ingest::codeload($repo->owner, $repo->name, $t->tag->sha);
         result<Unpacked, string> $got = Pack::Ingest::unpack($this->github, $url, $this->most());
@@ -458,8 +442,7 @@ public class ImportService
             $run->log->append("{$t->tag->name}: {$e}\n");
             return .ok;
         };
-        foreach ($needed as $i) {
-            const Package& $p = $packages[$i];
+        foreach ($needed as const &$p) {
             string $dir = $u->root;
             if (!$p->path->empty()) {
                 $dir = "{$u->root}/{$p->path}";
@@ -520,11 +503,7 @@ public class ImportService
             ->where(VersionTable::$packageId == $p->id && VersionTable::$yanked == false && VersionTable::$pre == '')
             ->order(desc: VersionTable::$major)->order(desc: VersionTable::$minor)->order(desc: VersionTable::$patch)
             ->first();
-        $p->latest = '';
-        if ($top != null) {
-            Version $t = guard $top;
-            $p->latest = $t->version;
-        }
+        $p->latest = $top?->version ?? '';
         if ($imported != null) {
             Imported $i = guard $imported;
             if ($p->latest->empty() || $p->latest == $i->version->text()) {
@@ -624,15 +603,4 @@ internal function skipped(const string& $member) : bool
         }
     }
     return false;
-}
-
-/**
- * At most `$most` bytes of `$s`, cut at a character boundary.
- */
-internal function cut(const string& $s, usize $most) : string
-{
-    if ($s->size() <= $most) {
-        return $s;
-    }
-    return string($s->sub(0, str::boundary($s, $most)));
 }

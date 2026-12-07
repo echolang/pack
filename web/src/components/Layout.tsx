@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Header } from './Header'
 import { Footer } from './Footer'
+import { Skeleton } from './ui/skeleton'
 
 export function Layout() {
   const { pathname } = useLocation()
@@ -16,9 +17,22 @@ export function Layout() {
       </a>
       <Header />
       <main id="main" className="flex-1">
-        <Outlet />
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
       </main>
       <Footer />
+    </div>
+  )
+}
+
+/** What a lazily loaded page shows while its code arrives. */
+function PageSkeleton() {
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10" aria-busy aria-label="Loading">
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="mt-3 h-8 w-64 max-w-full" />
+      <Skeleton className="mt-8 h-40 w-full" />
     </div>
   )
 }

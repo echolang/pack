@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -27,10 +27,10 @@ import { PackageName } from '@/components/PackageList'
 import { LEVEL, TreeDrop, TreeGutter } from '@/components/Tree'
 import { RunLog, RunSummary } from '@/components/RunPanel'
 import { Command, Hash } from '@/components/Snippet'
-import { EmptyState, ErrorNote, problemText } from '@/components/States'
+import { EmptyState, ErrorNote, toastProblem } from '@/components/States'
 import { api, ApiError, namePath } from '@/lib/api'
 import { ago, count, date, githubRepo, plural, shortUrl } from '@/lib/format'
-import { useMe, usePackage, useRun, useRuns } from '@/lib/queries'
+import { useMe, usePackage, useRun, useRunFinished, useRuns } from '@/lib/queries'
 import { nest, subLabel } from '@/lib/tree'
 import type { PackageDetail, Run, Summary, Version } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -250,8 +250,8 @@ function SyncRow({ pkg, canSync, onStart, onFinish }: { pkg: PackageDetail; canS
   const [runId, setRunId] = useState<number | null>(null)
   const [log, setLog] = useState(false)
   const run = useRun(runId)
-  const reported = useRef<number | null>(null)
   const status = run.data?.status
+  useRunFinished(run.data, onFinish)
 
   const sync = useMutation({
     mutationFn: () => api<{ run: Run }>(`sync/${namePath(pkg.name)}`, { method: 'POST' }),
@@ -260,19 +260,8 @@ function SyncRow({ pkg, canSync, onStart, onFinish }: { pkg: PackageDetail; canS
       onStart()
     },
     onSuccess: (r) => setRunId(r.run.id),
-    onError: (e) => {
-      const p = problemText(e)
-      toast.error(p.title, { description: p.detail })
-    },
+    onError: toastProblem,
   })
-
-  useEffect(() => {
-    if (!run.data || reported.current === run.data.id) return
-    if (status === 'done' || status === 'failed') {
-      reported.current = run.data.id
-      onFinish()
-    }
-  }, [status, run.data, onFinish])
 
   const working = sync.isPending || (runId !== null && (run.isPending || status === 'queued' || status === 'running'))
   const failed = !working && (status === 'failed' || run.isError)
@@ -460,10 +449,7 @@ function Versions({ pkg, canManage, fresh, onChange }: { pkg: PackageDetail; can
       toast.success(`${v.version} is back`)
       onChange()
     },
-    onError: (e) => {
-      const p = problemText(e)
-      toast.error(p.title, { description: p.detail })
-    },
+    onError: toastProblem,
   })
 
   if (pkg.versions.length === 0) {
@@ -604,7 +590,6 @@ function YankDialog({ pkg, version, onClose, onDone }: { pkg: PackageDetail; ver
 function AbandonButton({ pkg, onChange }: { pkg: PackageDetail; onChange: () => void }) {
   const [open, setOpen] = useState(false)
   const [replacement, setReplacement] = useState('')
-  const client = useQueryClient()
 
   const abandon = useMutation({
     mutationFn: () => api<Summary>(`abandon/${namePath(pkg.name)}`, { method: 'POST', body: { replacement: replacement.trim() } }),
@@ -618,12 +603,9 @@ function AbandonButton({ pkg, onChange }: { pkg: PackageDetail; onChange: () => 
     mutationFn: () => api<Summary>(`unabandon/${namePath(pkg.name)}`, { method: 'POST' }),
     onSuccess: () => {
       toast.success('No longer abandoned')
-      void client.invalidateQueries({ queryKey: ['package', pkg.name] })
+      onChange()
     },
-    onError: (e) => {
-      const p = problemText(e)
-      toast.error(p.title, { description: p.detail })
-    },
+    onError: toastProblem,
   })
 
   if (pkg.abandoned) {

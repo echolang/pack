@@ -5,10 +5,6 @@ namespace Pack::Actions::Web;
  */
 public class Health : nexus::Action
 {
-    public constructor()
-    {
-    }
-
     public function handle(nexus::Payload& $payload) : json::Value
     {
         json::Value $o = json::object();

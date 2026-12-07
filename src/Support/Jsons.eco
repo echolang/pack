@@ -6,23 +6,6 @@ namespace Pack::Support;
 public struct Jsons
 {
     /**
-     * A scalar as text: strings as they are, numbers and booleans spelled out, anything else
-     * (null, arrays, objects) as compact JSON. Null for a missing value.
-     */
-    public static function text(const json::Value& $v) : string
-    {
-        string? $s = $v->asStr();
-        if ($s != null) {
-            string $found = guard $s;
-            return $found;
-        }
-        if ($v->isNull()) {
-            return '';
-        }
-        return json::dump($v);
-    }
-
-    /**
      * The string at `$key` of an object, or `$fallback`.
      */
     public static function str(const json::Value& $doc, const string& $key, const string& $fallback = '') : string

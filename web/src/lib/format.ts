@@ -10,18 +10,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 const dateFmt = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric' })
-const dateTimeFmt = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 export function date(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : dateFmt.format(d)
-}
-
-export function dateTime(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : dateTimeFmt.format(d)
 }
 
 const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })

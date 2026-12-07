@@ -1,6 +1,7 @@
 namespace Pack::DB::Model;
 
 use std::time;
+use Pack::Support::Semver;
 
 /**
  * One version of a package: a semver tag of its repository, the commit it points at, and the
@@ -79,5 +80,10 @@ public class Version : carbon::Model<Version, VersionRepository>
     public const function stable() : bool
     {
         return $this->pre->empty();
+    }
+
+    public const function semver() : Semver
+    {
+        return Semver($major: $this->major, $minor: $this->minor, $patch: $this->patch, $pre: $this->pre);
     }
 }

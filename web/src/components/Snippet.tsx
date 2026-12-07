@@ -1,26 +1,15 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
-import { CopyButton, copyText } from './CopyButton'
+import { Fragment } from 'react'
+import { CopyButton, useCopy } from './CopyButton'
 import { cn } from '@/lib/utils'
 
 /** The text Copy key on a terminal strip; it says Copied for a moment. */
 function CopyKey({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const { done, copy } = useCopy(text, 1400)
   return (
     <button
       type="button"
       aria-label={done ? 'Copied' : label}
-      onClick={async () => {
-        if (await copyText(text)) {
-          setDone(true)
-          window.clearTimeout(timer.current)
-          timer.current = window.setTimeout(() => setDone(false), 1400)
-        } else {
-          toast.error('Could not copy. Select the text and copy it by hand.')
-        }
-      }}
+      onClick={copy}
       className="ticks relative h-5 shrink-0 self-start rounded-xs bg-white/10 px-[7px] font-sans text-[11px] font-medium text-terminal-foreground transition-colors duration-75 outline-none [--tick-len:3px] hover:bg-brand hover:text-white focus-visible:shadow-[var(--focus)] dark:bg-white/8"
     >
       {done ? 'Copied' : 'Copy'}

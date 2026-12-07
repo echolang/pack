@@ -7,8 +7,6 @@
  *
  *   scripts/dev.sh                     # Postgres in Docker, migrations, serve on :8080
  *   NEXUS_DATABASE_URL=postgres://pack:secret@127.0.0.1:55437/pack echoc run -- migrate
- *
- * The plan: plan/pack.md.
  */
 
 #[module: "pack"]

@@ -43,14 +43,4 @@ public class ApiToken : carbon::Model<ApiToken, ApiTokenRepository>
     {
         return $this->link;
     }
-
-    public const function allows(const string& $scope) : bool
-    {
-        foreach (str::split($this->scopes, ' ') as const &$s) {
-            if ($s == $scope) {
-                return true;
-            }
-        }
-        return false;
-    }
 }

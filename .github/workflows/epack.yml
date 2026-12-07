@@ -1,0 +1,172 @@
+# epack's tests on every push and pull request that touches it; on master, every such push is a patch
+# release: epack-v<major>.<minor>.<patch>, with major.minor from epack/module.eco's #[version:] and the
+# patch one past the highest tag of that series. The release carries a tarball per platform, SHA256SUMS
+# and a build attestation; publish-action downloads it instead of building epack itself.
+#
+# `gh release create` makes the tag, so nothing here pushes a ref or commits to the branch.
+
+name: epack
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'epack/**'
+      - '.github/workflows/epack.yml'
+  pull_request:
+    paths:
+      - 'epack/**'
+      - '.github/workflows/epack.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# master is serialized, not cancelled: two runs started close together would resolve the same patch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  ECHO_VERSION: latest
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      release: ${{ steps.resolve.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # the tags are the input
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: resolve
+        run: |
+          set -euo pipefail
+          base=$(sed -n 's/^#\[version: "\([0-9][0-9]*\.[0-9][0-9]*\)\.[0-9][0-9]*"\].*$/\1/p' epack/module.eco)
+          if [ -z "$base" ]; then
+            echo "Could not read #[version:] from epack/module.eco." >&2
+            exit 1
+          fi
+          highest=$(git tag --list "epack-v${base}.*" \
+            | sed -n "s/^epack-v${base//./\\.}\.\([0-9][0-9]*\)$/\1/p" \
+            | sort -n | tail -1)
+          patch=$(( ${highest:--1} + 1 ))
+          version="${base}.${patch}"
+          release=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/master ]; then
+            release=true
+          else
+            # a binary built off master says so
+            version="${version}-dev+$(git rev-parse --short HEAD)"
+          fi
+          {
+            echo "version=${version}"
+            echo "tag=epack-v${version}"
+            echo "release=${release}"
+          } >> "$GITHUB_OUTPUT"
+          echo "epack ${version} (release: ${release})"
+
+  build:
+    needs: resolve
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # the oldest supported glibc, so the binary runs on 22.04 and newer
+          - runner: ubuntu-22.04
+            asset: epack-linux-x86_64
+          - runner: ubuntu-22.04-arm
+            asset: epack-linux-arm64
+          - runner: macos-15
+            asset: epack-macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: epack
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: echolang/setup-echo@v1
+        with:
+          version: ${{ env.ECHO_VERSION }}
+
+      - name: libcurl
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -qq libcurl4-openssl-dev
+
+      - name: Version
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: perl -pi -e "s/return '[^']*';/return '\$ENV{VERSION}';/" src/Version.eco
+
+      - name: Dependencies
+        run: epm install
+
+      - name: Tests
+        run: echoc test
+
+      - name: Build
+        run: |
+          echoc build --release -o dist/epack
+          dist/epack --version
+          test "$(dist/epack --version)" = "${{ needs.resolve.outputs.version }}"
+          tar -czf "${{ matrix.asset }}.tar.gz" -C dist epack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: epack/${{ matrix.asset }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, build]
+    if: needs.resolve.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    # the attestation is signed with this run's OIDC identity
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: epack-*
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          mkdir release
+          mv artifacts/*.tar.gz release/
+          (cd release && sha256sum -- *.tar.gz > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'release/*.tar.gz'
+
+      # asked again here: a tag that appeared while the builds ran means this number is taken
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG exists already." >&2
+            exit 1
+          fi
+          gh release create "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "epack $VERSION" \
+            --generate-notes \
+            --latest
+          echo "Released [epack $VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)." >> "$GITHUB_STEP_SUMMARY"

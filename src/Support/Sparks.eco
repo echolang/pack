@@ -9,10 +9,7 @@ public struct Sparks
     /**
      * How many days the twelve weeks cover.
      */
-    public static function days() : int64
-    {
-        return 84;
-    }
+    public const int64 DAYS = 84;
 
     /**
      * The twelve weekly sums of `$counts`, where `$daysAgo` holds how many days before today
@@ -23,15 +20,15 @@ public struct Sparks
     {
         array<int64> $weeks = [];
         int64 $w = 0;
-        while ($w < 12) {
+        while ($w < Sparks::DAYS / 7) {
             $weeks[] = 0;
             $w++;
         }
         usize $i = 0;
         while ($i < $daysAgo->count() && $i < $counts->count()) {
             int64 $ago = $daysAgo[$i];
-            if ($ago >= 0 && $ago < 84) {
-                int64 $slot = 11 - $ago / 7;
+            if ($ago >= 0 && $ago < Sparks::DAYS) {
+                int64 $slot = Sparks::DAYS / 7 - 1 - $ago / 7;
                 $weeks[$slot as usize] = $weeks[$slot as usize] + $counts[$i];
             }
             $i++;

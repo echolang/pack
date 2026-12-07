@@ -47,6 +47,17 @@ public class AccessService
     }
 
     /**
+     * The repository a URL or `owner/repo` names as the caller sees it, when they may push to it.
+     */
+    public function pushable(const Caller& $c, repository: const string& $repository) : result<Repo, nexus::Problem>
+    {
+        RepoRef $ref = guard ImportService::locate($repository) else {
+            return .error(nexus::Problem::field('repository', 'format', 'a GitHub repository, like https://github.com/echopack/calendar'));
+        };
+        return $this->pushable($c, $ref);
+    }
+
+    /**
      * Whether the caller manages `$p`.
      */
     public function manage(const Caller& $c, const Package& $p) : status<nexus::Problem>

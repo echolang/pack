@@ -57,16 +57,11 @@ public function saveToken(const string& $url, const string& $token) : status<str
     string $file = savedFile();
     json::Value $doc = json::parse(std::fs::readfile($file)->or('{}'))->or(json::object());
     json::Value $tokens = $doc->get('tokens') ?? json::object();
-    json::Value $kept = json::object();
-    foreach ($tokens->keys() as const &$k) {
-        if ($k != $url) {
-            $kept[$k] = json::str(text($tokens, $k));
-        }
-    }
+    $tokens->remove($url);
     if (!$token->empty()) {
-        $kept[$url] = json::str($token);
+        $tokens[$url] = json::str($token);
     }
-    $doc['tokens'] = $kept;
+    $doc['tokens'] = $tokens;
     std::fs::path $dir = std::fs::path($file)->dirname();
     guard std::fs::mkdir($dir, recursive: true) else ($e) {
         return .error("{$dir}: {$e}");

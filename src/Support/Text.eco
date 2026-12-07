@@ -1,0 +1,12 @@
+namespace Pack::Support;
+
+/**
+ * At most `$most` bytes of `$s`, cut at a character boundary.
+ */
+internal function cut(const string& $s, usize $most) : string
+{
+    if ($s->size() <= $most) {
+        return $s;
+    }
+    return string($s->sub(0, str::boundary($s, $most)));
+}

@@ -19,6 +19,17 @@ public enum GitHubError
      * GitHub answered with something that is not the JSON it documents.
      */
     case garbled(string $detail);
+
+    /**
+     * The status GitHub answered with, or 0 when it answered none.
+     */
+    public const function status() : int64
+    {
+        return match ($this) {
+            .refused($s, $m) => $s,
+            else => 0,
+        };
+    }
 }
 
 namespace str;

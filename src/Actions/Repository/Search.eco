@@ -12,8 +12,7 @@ public class Search : nexus::Action
     {
         json::Value $found = try $payload->get<RegistryService>()->search($q->value->q, $q->value->page);
         nexus::Response $r = nexus::Response(json: $found);
-        $r->header('Cache-Control', 'public, max-age=60');
-        $r->header('Access-Control-Allow-Origin', '*');
+        shared($r, 60);
         return .ok($r);
     }
 }

@@ -1,6 +1,7 @@
 namespace Pack::Services;
 
 use Pack::Config::PackConfig;
+use Pack::Support::Semver;
 use Pack::DB::Model::{DownloadTable, Package, PackageRepository, PackageTable, Version, VersionRepository, VersionTable};
 
 /**
@@ -33,13 +34,7 @@ public class PackageService
     {
         array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId == $p->id)->get();
         $all->sort(by: function(const Version& $a, const Version& $b) : ordering {
-            if (newer($a, $b)) {
-                return .less;
-            }
-            if (newer($b, $a)) {
-                return .greater;
-            }
-            return .equal;
+            return Semver::order($b->semver(), $a->semver());
         });
         return .ok($all);
     }
@@ -148,30 +143,4 @@ public class PackageService
         try $this->packages->find()->where(PackageTable::$id == $p->id)->update([PackageTable::$downloads => PackageTable::$downloads + (1 as int64)]);
         return .ok($hit->codeloadUrl);
     }
-}
-
-/**
- * Whether `$a` sorts before `$b` newest first: by number, a release before its pre-releases.
- */
-public function newer(const Version& $a, const Version& $b) : bool
-{
-    if ($a->major != $b->major) {
-        return $a->major > $b->major;
-    }
-    if ($a->minor != $b->minor) {
-        return $a->minor > $b->minor;
-    }
-    if ($a->patch != $b->patch) {
-        return $a->patch > $b->patch;
-    }
-    if ($a->pre == $b->pre) {
-        return false;
-    }
-    if ($a->pre->empty()) {
-        return true;
-    }
-    if ($b->pre->empty()) {
-        return false;
-    }
-    return $a->pre > $b->pre;
 }

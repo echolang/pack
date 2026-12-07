@@ -1,7 +1,6 @@
 namespace Pack::Actions::Api;
 
-use Pack::Services::{AuthService, RegistryService, TokenService, Views};
-use Pack::Types::Caller;
+use Pack::Services::AuthService;
 
 /**
  * `POST /api/v1/auth/handoff`: trades the one-time code of a GitHub sign-in for its user, who is put

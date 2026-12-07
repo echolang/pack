@@ -8,7 +8,7 @@
    2-3px corners, 80ms state changes. Blue glows are dark mode only. shadcn names keep their
    meaning: `primary` is the blue key, `accent` the hover fill, `muted` the sunk fill. The resolved
    theme is written to <html data-theme> (lib/theme.ts); before that runs, prefers-color-scheme
-   decides. The reference is plan/style-sonar.html. */
+   decides. */
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
@@ -66,7 +66,6 @@
   --wave-hot: #003965;
   --wave-glow: 0;
   --glow: none;
-  --glow-sm: none;
   --shadow: 0 1px 1px rgb(15 23 42 / 0.04);
   --shadow-lg: 0 0 0 1px rgb(15 23 42 / 0.06), 0 12px 32px -10px rgb(15 23 42 / 0.18);
 }
@@ -119,7 +118,6 @@
     --wave-hot: #dff2ff;
     --wave-glow: 0.5;
     --glow: 0 0 8px var(--brand);
-    --glow-sm: 0 0 6px var(--brand);
     --shadow: 0 1px 0 rgb(0 0 0 / 0.3);
     --shadow-lg: 0 0 0 1px #232b38, 0 12px 32px -10px rgb(0 0 0 / 0.7);
   }
@@ -172,7 +170,6 @@
   --wave-hot: #dff2ff;
   --wave-glow: 0.5;
   --glow: 0 0 8px var(--brand);
-  --glow-sm: 0 0 6px var(--brand);
   --shadow: 0 1px 0 rgb(0 0 0 / 0.3);
   --shadow-lg: 0 0 0 1px #232b38, 0 12px 32px -10px rgb(0 0 0 / 0.7);
 }
@@ -233,7 +230,6 @@
   --shadow-card: var(--shadow);
   --shadow-float: var(--shadow-lg);
   --shadow-glow: var(--glow);
-  --shadow-glow-sm: var(--glow-sm);
 }
 
 @layer base {
@@ -400,9 +396,6 @@
 .caret::after {
   content: '_';
   animation: led-blink 1s steps(2, jump-none) infinite;
-}
-.blink {
-  animation: led-blink 1.2s steps(2, jump-none) infinite;
 }
 
 /* text that is being worked on */

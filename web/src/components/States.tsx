@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { WarningCircleIcon } from '@phosphor-icons/react'
+import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -24,6 +25,12 @@ export function problemText(error: unknown): { title: string; detail: string; fi
     return { title: p.title, detail, fields: p.errors ?? [] }
   }
   return { title: 'Something went wrong', detail: error instanceof Error ? error.message : '', fields: [] }
+}
+
+/** An API error as an error toast: the problem's title and its detail. */
+export function toastProblem(error: unknown) {
+  const p = problemText(error)
+  toast.error(p.title, { description: p.detail })
 }
 
 /** An API error in a tinted box: the problem's title, its detail and its field errors. */

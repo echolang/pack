@@ -131,11 +131,7 @@ public function readme(const string& $dir, usize $most) : string
         }
         result<string, std::io::ioerror> $text = std::fs::readfile($file);
         if ($text->has_value()) {
-            string $found = $text->unwrap();
-            if ($found->size() > $most) {
-                return string($found->sub(0, $most));
-            }
-            return $found;
+            return Pack::Support::cut($text->unwrap(), $most);
         }
     }
     return '';

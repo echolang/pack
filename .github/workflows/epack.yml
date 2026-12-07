@@ -113,6 +113,7 @@ jobs:
 
       - name: Build
         run: |
+          mkdir -p dist
           echoc build --release -o dist/epack
           dist/epack --version
           test "$(dist/epack --version)" = "${{ needs.resolve.outputs.version }}"

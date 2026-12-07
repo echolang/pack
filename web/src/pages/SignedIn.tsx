@@ -5,10 +5,10 @@ import { Button } from '@/components/ui/button'
 import { useTitle } from '@/components/Layout'
 import { SignInButton } from '@/components/SignInButton'
 import { ErrorNote } from '@/components/States'
-import { api, setToken, takeNext } from '@/lib/api'
+import { api, freshSession, markSignedIn, takeNext } from '@/lib/api'
 import type { User } from '@/lib/types'
 
-/** Where GitHub sign-in lands: trades the one-time code for a token, then goes back. */
+/** Where GitHub sign-in lands: opens a fresh session, trades the one-time code to sign in on it, then goes back. */
 export function SignedIn() {
   useTitle('Signing in')
   const navigate = useNavigate()
@@ -30,9 +30,10 @@ export function SignedIn() {
       setDenied(err ?? 'missing')
       return
     }
-    api<{ token: string; user: User }>('auth/handoff', { method: 'POST', body: { code } })
-      .then(({ token, user }) => {
-        setToken(token)
+    freshSession()
+      .then(() => api<{ user: User }>('auth/handoff', { method: 'POST', body: { code } }))
+      .then(({ user }) => {
+        markSignedIn()
         client.setQueryData(['me'], user)
         navigate(takeNext() ?? '/dashboard', { replace: true })
       })

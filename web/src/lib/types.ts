@@ -112,5 +112,7 @@ export interface Problem {
   title: string
   status: number
   detail?: string
+  /** Why a 401 happened: `session_ended`, `signed_in_required`, … */
+  reason?: string
   errors?: { field: string; message: string }[]
 }

@@ -8,23 +8,23 @@ use Pack::GitHub::{Account, GitHub};
 /**
  * Signing in with GitHub. The browser goes to GitHub with a state that also sits in an HttpOnly
  * cookie; GitHub sends it back with a code; pack trades the code for the person's token, finds or
- * makes their user and sends the browser to the web UI with a one-time code, which the UI trades for
- * a session token.
+ * makes their user and sends the browser to the web UI with a one-time code. The UI trades that code
+ * on the signed session it opened, which puts the user on that session.
  */
 public class AuthService
 {
     private UserRepository $users;
     private HandoffRepository $handoffs;
-    private nexus::auth::Tokens $tokens;
+    private nexus::auth::Sessions $sessions;
     private GitHub $github;
     private Keys $keys;
     private PackConfig $config;
 
-    public constructor(UserRepository $users, HandoffRepository $handoffs, nexus::auth::Tokens $tokens, GitHub $github, Keys $keys, PackConfig $config)
+    public constructor(UserRepository $users, HandoffRepository $handoffs, nexus::auth::Sessions $sessions, GitHub $github, Keys $keys, PackConfig $config)
     {
         $this->users = $users;
         $this->handoffs = $handoffs;
-        $this->tokens = $tokens;
+        $this->sessions = $sessions;
         $this->github = $github;
         $this->keys = $keys;
         $this->config = $config;
@@ -93,10 +93,13 @@ public class AuthService
     }
 
     /**
-     * Trades a one-time code for a session token and the user.
+     * Trades a one-time code for its user, put on `$session`: a 409 when somebody is on it already.
      */
-    public function handoff(const string& $code) : result<json::Value, nexus::Problem>
+    public function handoff(const string& $code, const nexus::auth::Identity& $session) : result<json::Value, nexus::Problem>
     {
+        if (!$session->anonymous()) {
+            return .error(nexus::auth::Sessions::taken());
+        }
         string $hash = crypto::hex(crypto::sha256($code));
         Handoff? $found = try $this->handoffs->find()->where(HandoffTable::$codeHash == $hash)->first();
         Handoff $h = guard $found else {
@@ -110,9 +113,8 @@ public class AuthService
         User $u = guard $owner else {
             return .error(.unauthorized('the account is gone', $reason: 'account_gone'));
         };
-        nexus::auth::Issued $issued = try $this->tokens->issue("{$u->id}", 'web');
+        try $this->sessions->attach($session->credential, "{$u->id}");
         json::Value $o = json::object();
-        $o['token'] = json::str($issued->token);
         $o['user'] = Views::user($u);
         return .ok($o);
     }

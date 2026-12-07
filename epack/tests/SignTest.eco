@@ -1,0 +1,17 @@
+/**
+ * epack signs every request the way pack checks it; the expected values are what `openssl dgst
+ * -hmac` makes of the same four lines, as scripts/sign.sh signs them.
+ */
+
+test a_request_is_signed_over_method_target_time_and_body
+{
+    string $body = '{"tag":"v1.0.0"}';
+    string $got = epack::signature('abc123', 's3cret', 'POST', '/api/v1/publish', 1730540000, $body);
+    assert($got == 'Nexus-Sig id=abc123,ts=1730540000,sig=563ee41f2efc55c19e6bee74ef2cc25bf53adcc26b37e1b904d0edadb5969d8f');
+}
+
+test a_request_without_a_body_signs_the_empty_string
+{
+    string $got = epack::signature('abc123', 's3cret', 'GET', '/api/v1/search?q=a%20b', 1730540000, '');
+    assert($got == 'Nexus-Sig id=abc123,ts=1730540000,sig=47f5d913f78670b850701cc6b50d69c30132b659a0aa32a65a9efcba54ff15d6');
+}

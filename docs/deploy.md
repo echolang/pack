@@ -8,7 +8,7 @@ there is to back up.
 | Variable | |
 |---|---|
 | `NEXUS_DATABASE_URL` | `postgres://pack:secret@db:5432/pack`. libpgsql has no TLS yet, so keep Postgres on a private network or a socket. |
-| `NEXUS_AUTH_KEY` | at least 32 characters; signs the web sessions. |
+| `NEXUS_AUTH_KEY` | at least 32 characters; every API session's secret is derived from it. Changing it ends every session (the web UI and epack open new ones). |
 | `NEXUS_APP_URL`, `PACK_URL` | the public address, `https://pack.echoc.dev`, without a trailing slash. Download URLs and `/epm.json` are built from it. |
 | `PACK_KEY` | at least 32 characters; seals the GitHub tokens pack keeps. Changing it signs everybody out of GitHub (they sign in again). |
 | `PACK_GITHUB_CLIENT_ID`, `PACK_GITHUB_CLIENT_SECRET` | the GitHub OAuth app people sign in with. Without them the site works read-only. |

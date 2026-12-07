@@ -53,7 +53,7 @@ internal function fail(const Failure& $f) : int32
     return 1;
 }
 
-internal function login(Pack $pack, const string& $given) : int32
+internal function login(Pack& $pack, const string& $given) : int32
 {
     string $token = str::trim($given);
     if ($token->empty()) {
@@ -65,6 +65,7 @@ internal function login(Pack $pack, const string& $given) : int32
         io::eprintln('epack: a pack API token starts with pack_');
         return 1;
     }
+    // opening a session with it is the check
     Pack $trying = Pack($url: $pack->url, $token: $token);
     json::Value $me = guard $trying->get('/api/v1/me') else ($f) {
         return fail($f);
@@ -78,7 +79,7 @@ internal function login(Pack $pack, const string& $given) : int32
     return 0;
 }
 
-internal function whoami(Pack $pack) : int32
+internal function whoami(Pack& $pack) : int32
 {
     if ($pack->token->empty()) {
         io::eprintln("epack: no token for {$pack->url}; epack login, or set PACK_TOKEN");
@@ -92,7 +93,7 @@ internal function whoami(Pack $pack) : int32
     return 0;
 }
 
-internal function publish(Pack $pack, const string& $dir, const string& $tag, const string& $only, bool $dry, bool $noWait) : int32
+internal function publish(Pack& $pack, const string& $dir, const string& $tag, const string& $only, bool $dry, bool $noWait) : int32
 {
     Checkout $c = guard readCheckout($dir, $tag, $only) else ($e) {
         io::eprintln("epack: {$e}");
@@ -141,7 +142,7 @@ internal function publish(Pack $pack, const string& $dir, const string& $tag, co
 /**
  * Waits for the import run `$id` to settle, at most ten minutes, then prints its log.
  */
-internal function wait(Pack $pack, int64 $id) : int32
+internal function wait(Pack& $pack, int64 $id) : int32
 {
     int64 $tries = 0;
     while ($tries < 300) {
@@ -170,7 +171,7 @@ internal function wait(Pack $pack, int64 $id) : int32
     return 1;
 }
 
-internal function sync(Pack $pack, const string& $name) : int32
+internal function sync(Pack& $pack, const string& $name) : int32
 {
     json::Value $answer = guard $pack->post("/api/v1/sync/{$name}", json::object()) else ($f) {
         return fail($f);
@@ -179,7 +180,7 @@ internal function sync(Pack $pack, const string& $name) : int32
     return wait($pack, number($run, 'id'));
 }
 
-internal function yank(Pack $pack, const string& $name, const string& $version, const string& $reason, bool $on) : int32
+internal function yank(Pack& $pack, const string& $name, const string& $version, const string& $reason, bool $on) : int32
 {
     json::Value $body = json::object();
     $body['version'] = json::str($version);
@@ -199,7 +200,7 @@ internal function yank(Pack $pack, const string& $name, const string& $version, 
     return 0;
 }
 
-internal function info(Pack $pack, const string& $name) : int32
+internal function info(Pack& $pack, const string& $name) : int32
 {
     json::Value $p = guard $pack->get("/api/v1/package/{$name}") else ($f) {
         return fail($f);
@@ -230,7 +231,7 @@ internal function info(Pack $pack, const string& $name) : int32
     return 0;
 }
 
-internal function search(Pack $pack, const string& $q) : int32
+internal function search(Pack& $pack, const string& $q) : int32
 {
     string $query = curl::escape($q);
     json::Value $found = guard $pack->get("/api/v1/search?q={$query}") else ($f) {

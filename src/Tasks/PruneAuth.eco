@@ -1,0 +1,19 @@
+namespace Pack::Tasks;
+
+/**
+ * Every night at three (UTC), deletes the sessions and tokens that have expired: every visitor of
+ * the web UI opens a session, so they add up. What `auth:prune` does by hand.
+ */
+public struct PruneAuth : nexus::work::Task
+{
+    public function handle(nexus::Payload& $payload) : status<nexus::work::Failure>
+    {
+        $done = guard $payload->get<nexus::auth::Pruning>()->run($payload) else ($p) {
+            return .error(.retry("pruning: {$p->detail(.dev)}"));
+        };
+        foreach ($done as const &$d) {
+            $payload->log->info('pruned', ['what' => $d->name, 'count' => $d->count as int64]);
+        }
+        return .ok;
+    }
+}

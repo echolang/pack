@@ -31,10 +31,10 @@ The endpoints:
 
 | | |
 |---|---|
-| `GET /epm.json`, `GET /p/{name}.json` | the repository protocol |
+| `GET /epm.json`, `GET /p/{name}.json`, `GET /search.json?q=` | the repository protocol |
 | `GET /dl/{name}/{version}` | counts the download, redirects to GitHub |
 | `GET /auth/github` | sign in with GitHub |
-| `/api/v1/...` | search, package pages, stats and overview, tokens, register, publish, sync, yank, abandon |
+| `/api/v1/...` | search, package pages, stats and overview, tokens, register, publish, sync, yank, abandon; every request signed with a session ([docs/protocol.md](docs/protocol.md#calling-the-api)) |
 
 Running it: [docs/deploy.md](docs/deploy.md). Publishing: [docs/publishing.md](docs/publishing.md).
 The plan and its phases: [plan/pack.md](plan/pack.md).

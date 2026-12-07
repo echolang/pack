@@ -5,8 +5,9 @@ use Pack::Services::TokenService;
 use Pack::Types::Caller;
 
 /**
- * Lets only signed in people through, with a web session or a `pack_` API token, and leaves them as
- * a `Caller`.
+ * Lets only signed in people through, and leaves them as a `Caller`: a web session somebody signed
+ * in on, or a session opened with a `pack_` API token, which does only what the token's scopes say
+ * and ends the moment the token is revoked or expires.
  */
 public class RequireUser : nexus::Middleware
 {
@@ -23,33 +24,40 @@ public class RequireUser : nexus::Middleware
 
     public function handle(nexus::Payload& $payload, nexus::Next $next) : nexus::Response
     {
-        string $auth = $payload->request->header('Authorization') ?? '';
-        if ($auth->starts('Bearer pack_')) {
-            string $plain = string($auth->sub(7, $auth->size() - 7));
-            result<Caller?, nexus::Problem> $found = $this->tokens->caller($plain);
-            Caller? $c = guard $found else ($p) {
-                return $payload->fail($p);
-            };
-            Caller $caller = guard $c else {
-                return $payload->fail(.unauthorized('the API token is unknown, expired or revoked', $reason: 'token_unknown'));
-            };
-            $payload->put<Caller>($caller);
-            return $next->run($payload);
-        }
         $id = guard $this->guards->demand($payload) else ($r) {
             return $r;
         };
         int64 $key = guard str::int($id->subject) else {
             return $payload->fail(.unauthorized('this needs a signed in user', $reason: 'user_required'));
         };
+        int64? $opener = TokenService::opener($id->scopes);
+        if ($opener != null) {
+            int64 $token = guard $opener;
+            bool $live = guard $this->tokens->live($token, $key) else ($p) {
+                return $payload->fail($p);
+            };
+            if (!$live) {
+                guard $this->guards->revoke($payload, $id) else ($p) {
+                    return $payload->fail($p);
+                };
+                return $payload->fail(.unauthorized('the API token this session was opened with is revoked or expired', $reason: 'token_revoked'));
+            }
+        }
         $loaded = guard $this->users->find()->get($key) else ($e) {
             return $payload->fail(nexus::carbon::Problems::of($e));
         };
         $user = guard $loaded else {
             return $payload->fail(.unauthorized('the account is gone', $reason: 'account_gone'));
         };
-        Caller $caller = Caller($user);
-        $caller->session = $id;
+        Caller $caller = Caller($user, $id);
+        if ($opener != null) {
+            $caller->token = true;
+            foreach ($id->scopes as const &$s) {
+                if (!$s->starts('token:')) {
+                    $caller->scopes[] = $s;
+                }
+            }
+        }
         $payload->put<Caller>($caller);
         return $next->run($payload);
     }

@@ -1,0 +1,19 @@
+namespace Pack::Actions::Repository;
+
+use Pack::Services::RegistryService;
+
+/**
+ * `GET /search.json?q=`: packages matching a query, as `epm search` reads them. The search template
+ * of `/epm.json` points here; it needs no session, like the rest of the repository protocol.
+ */
+public class Search : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, nexus::QueryOf<Pack::Inputs::Listing> $q) : result<nexus::Response, nexus::Problem>
+    {
+        json::Value $found = try $payload->get<RegistryService>()->search($q->value->q, $q->value->page);
+        nexus::Response $r = nexus::Response(json: $found);
+        $r->header('Cache-Control', 'public, max-age=60');
+        $r->header('Access-Control-Allow-Origin', '*');
+        return .ok($r);
+    }
+}

@@ -3,28 +3,29 @@ namespace Pack::Types;
 use Pack::DB::Model::User;
 
 /**
- * Who is asking: a person signed in on the web, or a person's API token, which only does what its
- * scopes say.
+ * Who is asking: a person signed in on the web, or a session opened with a person's API token, which
+ * only does what its scopes say.
  */
 public class Caller
 {
     public User $user;
 
     /**
-     * The session's identity; null for an API token.
+     * The signed session the request came with.
      */
-    public nexus::auth::Identity? $session = null;
+    public nexus::auth::Identity $session;
 
     /**
-     * The API token's scopes; empty for a session, which may do everything.
+     * The API token's scopes; empty for a web session, which may do everything.
      */
     public array<string> $scopes = [];
 
     public bool $token = false;
 
-    public constructor(User $user)
+    public constructor(User $user, nexus::auth::Identity $session)
     {
         $this->user = $user;
+        $this->session = $session;
     }
 
     public const function allows(const string& $scope) : bool

@@ -33,12 +33,14 @@ public class CoreProvider : nexus::Provider
         $app->bindAsyncQueue<WorkerLane>();
         $app->bindDistributedQueue<JobLane>(store: nexus::work::carbon::Store($app->get<carbon::DB>()))
             ->into<WorkerLane>();
+        // expired sessions and tokens, nightly
+        $app->schedule(Pack::Tasks::PruneAuth())->cron('0 3 * * *')->into<JobLane>();
 
         $app->bind<PackageService>(scoped: (Container $c) => PackageService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<PackConfig>()));
         $app->bind<ImportService>(scoped: (Container $c) => ImportService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<UserRepository>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
         $app->bind<AccessService>(scoped: (Container $c) => AccessService($c->get<GitHub>(), $c->get<Keys>(), $c->get<ImportService>()));
         $app->bind<TokenService>(scoped: (Container $c) => TokenService($c->get<ApiTokenRepository>(), $c->get<UserRepository>()));
-        $app->bind<AuthService>(scoped: (Container $c) => AuthService($c->get<UserRepository>(), $c->get<HandoffRepository>(), $c->get<nexus::auth::Tokens>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
+        $app->bind<AuthService>(scoped: (Container $c) => AuthService($c->get<UserRepository>(), $c->get<HandoffRepository>(), $c->get<nexus::auth::Sessions>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
         $app->bind<RegistryService>(scoped: (Container $c) => RegistryService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<DownloadRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<PackageService>(), $c->get<ImportService>(), $c->get<AccessService>(), $c->get<JobQueue>()));
 
         $app->bind<RequireUser>(scoped: (Container $c) => RequireUser($c->get<nexus::auth::Guards>(), $c->get<UserRepository>(), $c->get<TokenService>()));

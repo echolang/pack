@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # pack end to end against GitHub: a fresh database in Docker, an import of echopack/calendar, the
-# repository protocol, a counted download, and the hash epm locked for the same version.
+# repository protocol, a counted download, the hash epm locked for the same version, and an API that
+# answers only signed requests.
 #
 #   scripts/smoke.sh
 
@@ -40,6 +41,16 @@ grep -q f4cceef46e395e35d00e90a453dd244cc75529f2daff5643381751725ae81d18 <<<"$me
 [ "$(curl -s -o /dev/null -w '%{http_code}' "localhost:$PORT/p/nobody/nothing.json")" = 404 ] || fail 'unknown package is not a 404'
 loc=$(curl -s -o /dev/null -w '%{redirect_url}' "localhost:$PORT/dl/echopack/calendar/0.1.2")
 [[ "$loc" == https://codeload.github.com/echopack/calendar/tar.gz/* ]] || fail "download redirects to $loc"
-total=$(curl -fs "localhost:$PORT/api/v1/stats/echopack/calendar?days=1" | sed 's/.*"total":\([0-9]*\).*/\1/')
+curl -fs "localhost:$PORT/search.json?q=calendar" | grep -q '"name":"echopack/calendar"' || fail 'search.json'
+
+# the API: nothing without a session, everything signed with one
+base="http://127.0.0.1:$PORT"
+source scripts/sign.sh
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/stats/echopack/calendar?days=1")" = 401 ] || fail 'unsigned API request answered'
+sess="$(opensession)"
+[ -n "${sess% *}" ] || fail 'no session opened'
+total=$(as "$sess" GET '/api/v1/stats/echopack/calendar?days=1' '' | sed 's/.*"total":\([0-9]*\).*/\1/')
 [ "$total" = 1 ] || fail "downloads counted: $total"
+[ "$(scode "${sess% *} nope" GET /api/v1/overview '')" = 401 ] || fail 'a wrong signature answered'
+[ "$(scode "$sess" GET /api/v1/me '')" = 401 ] || fail 'a session for nobody is somebody'
 echo "smoke: ok"

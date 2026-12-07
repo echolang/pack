@@ -3,7 +3,8 @@ namespace Pack::Actions::Api;
 use Pack::Types::Caller;
 
 /**
- * `POST /api/v1/auth/logout`: the session the request came with stops working.
+ * `POST /api/v1/auth/logout`: the session the request came with ends; the client opens a fresh one.
+ * A session opened with an API token ends too, the token itself keeps working.
  */
 #[nexus::through: ["Pack::Middleware::RequireUser"]]
 public class Logout : nexus::Action
@@ -18,9 +19,6 @@ public class Logout : nexus::Action
     public function handle(nexus::Payload& $payload) : status<nexus::Problem>
     {
         Caller $me = try $payload->state<Caller>();
-        nexus::auth::Identity $id = guard $me->session else {
-            return .error(.badRequest('an API token is revoked on the web, not signed out'));
-        };
-        return $this->guards->revoke($payload, $id);
+        return $this->guards->revoke($payload, $me->session);
     }
 }

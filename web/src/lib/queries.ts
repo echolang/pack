@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, ApiError, getToken, namePath } from './api'
+import { api, ApiError, namePath, signedIn } from './api'
 import type { Overview, Page, PackageDetail, Run, Stats, Token, User, Vendor } from './types'
 
 export function useMe() {
   return useQuery({
     queryKey: ['me'],
     queryFn: async () => {
-      if (!getToken()) return null
+      // nobody signed in on this session: no need to ask
+      if (!signedIn()) return null
       try {
         return await api<User>('me')
       } catch (e) {

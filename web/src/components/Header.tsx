@@ -13,7 +13,7 @@ import { Wordmark } from './Logo'
 import { SearchBox } from './SearchBox'
 import { SignInButton } from './SignInButton'
 import { ThemeToggle } from './ThemeToggle'
-import { getToken } from '@/lib/api'
+import { signedIn } from '@/lib/api'
 import { useSignOut } from '@/lib/auth'
 import { useMe } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -23,8 +23,8 @@ function UserMenu() {
   const signOut = useSignOut()
 
   if (me.isPending) return <span className="skeleton size-[22px] rounded-full!" />
-  // a stored token that the server could not check (it is down) is not a reason to offer sign-in
-  if (!me.data) return me.isError && getToken() ? null : <SignInButton />
+  // a signed-in session the server could not check (it is down) is not a reason to offer sign-in
+  if (!me.data) return me.isError && signedIn() ? null : <SignInButton />
 
   const user = me.data
   return (

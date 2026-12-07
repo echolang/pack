@@ -159,7 +159,7 @@ public struct HandoffDispatch
      */
     public static function about() : string
     {
-        return '`POST /api/v1/auth/handoff`: trades the one-time code of a GitHub sign-in for a session token.';
+        return '`POST /api/v1/auth/handoff`: trades the one-time code of a GitHub sign-in for its user, who is put on the session the request is signed with.';
     }
 
     /**
@@ -315,7 +315,7 @@ public struct LogoutDispatch
      */
     public static function about() : string
     {
-        return '`POST /api/v1/auth/logout`: the session the request came with stops working.';
+        return '`POST /api/v1/auth/logout`: the session the request came with ends; the client opens a fresh one. A session opened with an API token ends too, the token itself keeps working.';
     }
 
     /**
@@ -437,6 +437,64 @@ public struct MineDispatch
     {
         $target = $payload->get<Pack::Actions::Api::Mine>();
         $result = $target->handle($payload);
+        return nexus::Reply::of($payload, $result);
+    }
+}
+
+/**
+ * Runs Pack::Actions::Api::OpenSession.
+ */
+public struct OpenSessionDispatch
+{
+    /**
+     * Reads what Pack::Actions::Api::OpenSession::handle() asks for, calls it and turns
+     * the result into a response.
+     */
+    internal static function dispatch(nexus::Payload& $payload) : nexus::Response
+    {
+        $fieldsIn = guard nexus::Fields::body($payload) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $valueIn = guard Pack::Inputs::OpenSessionDecoder::decode($payload, $fieldsIn) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argIn = nexus::Body<Pack::Inputs::OpenSession>(mv $valueIn);
+        $action = $payload->get<Pack::Actions::Api::OpenSession>();
+        $result = $action->handle($payload, mv $argIn);
+        return nexus::Reply::of($payload, $result);
+    }
+
+    /**
+     * What MCP clients read of Pack::Actions::Api::OpenSession unless the app says more.
+     */
+    public static function about() : string
+    {
+        return '`POST /api/v1/auth/session`: opens a signed session, the one request under `/api/v1` that needs none. Without a token it is a session for nobody, which the web UI signs in on; with a `pack_` API token it is a session for the token\'s owner, carrying the token\'s scopes, for epack and CI. The answer holds the session\'s id and secret, shown this once; every request after signs itself with them.';
+    }
+
+    /**
+     * What Pack::Actions::Api::OpenSession offers MCP clients, and how it runs.
+     */
+    public static function offer() : nexus::mcp::Offer
+    {
+        $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
+            return Pack::Actions::Api::OpenSessionDispatch::call($payload, $args);
+        };
+        return nexus::mcp::Offer('Pack::Actions::Api::OpenSession', nexus::mcp::Schema::of('{"type":"object","properties":{"token":{"type":"string","maxLength":100}},"additionalProperties":false}'), Pack::Actions::Api::OpenSessionDispatch::about(), mv $call);
+    }
+
+    /**
+     * Reads what Pack::Actions::Api::OpenSession::handle() asks for from tool arguments,
+     * calls it and turns the result into a response.
+     */
+    public static function call(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response
+    {
+        $valueIn = guard Pack::Inputs::OpenSessionDecoder::decode($payload, $args) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argIn = nexus::Body<Pack::Inputs::OpenSession>(mv $valueIn);
+        $target = $payload->get<Pack::Actions::Api::OpenSession>();
+        $result = $target->handle($payload, mv $argIn);
         return nexus::Reply::of($payload, $result);
     }
 }
@@ -1521,6 +1579,62 @@ public struct MetadataDispatch
     }
 }
 
+/**
+ * Runs Pack::Actions::Repository::Search.
+ */
+public struct SearchDispatch
+{
+    /**
+     * Reads what Pack::Actions::Repository::Search::handle() asks for, calls it and turns
+     * the result into a response.
+     */
+    internal static function dispatch(nexus::Payload& $payload) : nexus::Response
+    {
+        $fieldsQ = nexus::Fields(pairs: $payload->request->query);
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $fieldsQ) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
+        $action = $payload->get<Pack::Actions::Repository::Search>();
+        $result = $action->handle($payload, mv $argQ);
+        return nexus::Reply::of($payload, $result);
+    }
+
+    /**
+     * What MCP clients read of Pack::Actions::Repository::Search unless the app says more.
+     */
+    public static function about() : string
+    {
+        return '`GET /search.json?q=`: packages matching a query, as `epm search` reads them. The search template of `/epm.json` points here; it needs no session, like the rest of the repository protocol.';
+    }
+
+    /**
+     * What Pack::Actions::Repository::Search offers MCP clients, and how it runs.
+     */
+    public static function offer() : nexus::mcp::Offer
+    {
+        $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
+            return Pack::Actions::Repository::SearchDispatch::call($payload, $args);
+        };
+        return nexus::mcp::Offer('Pack::Actions::Repository::Search', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":1000}},"additionalProperties":false}'), Pack::Actions::Repository::SearchDispatch::about(), mv $call);
+    }
+
+    /**
+     * Reads what Pack::Actions::Repository::Search::handle() asks for from tool arguments,
+     * calls it and turns the result into a response.
+     */
+    public static function call(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response
+    {
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $args) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
+        $target = $payload->get<Pack::Actions::Repository::Search>();
+        $result = $target->handle($payload, mv $argQ);
+        return nexus::Reply::of($payload, $result);
+    }
+}
+
 
 namespace Pack::Actions::Web;
 
@@ -2270,6 +2384,47 @@ public struct DaysDecoder
     }
 }
 
+/**
+ * Reads and checks a Pack::Inputs::OpenSession from request fields.
+ */
+public struct OpenSessionDecoder
+{
+    /**
+     * A Pack::Inputs::OpenSession from `$f`, or the problem holding everything refused.
+     */
+    public static function decode(nexus::Payload& $payload, nexus::Fields& $f) : result<Pack::Inputs::OpenSession, nexus::Problem>
+    {
+        $value = OpenSessionDecoder::read($payload, $f);
+        try $f->done();
+        $out = guard $value;
+        return .ok(mv $out);
+    }
+
+    /**
+     * A Pack::Inputs::OpenSession from `$f`, or null when anything was refused.
+     */
+    public static function read(nexus::Payload& $payload, nexus::Fields& $f) : Pack::Inputs::OpenSession?
+    {
+        $v = $f->check;
+        $v->input = 'Pack::Inputs::OpenSession';
+        usize $before = $v->count();
+        // token
+        $v->at('token', 'string', '');
+        string $okToken = '';
+        $rToken = $f->string('token', required: false);
+        if ($rToken != null) {
+            $xToken = guard $rToken;
+            $xToken = nexus::Check::trim($xToken);
+            $v->maxLength($xToken, 100);
+            $okToken = mv $xToken;
+        }
+        if ($v->count() != $before) {
+            return null;
+        }
+        return Pack::Inputs::OpenSession($token: mv $okToken);
+    }
+}
+
 
 namespace Pack::Tasks;
 
@@ -2301,6 +2456,31 @@ internal struct ImportRepoTaskCodec
         int64 $okRun = guard $vRun;
         int64 $okRepo = guard $vRepo;
         return .ok(Pack::Tasks::ImportRepo($run: $okRun, $repo: $okRepo));
+    }
+}
+
+/**
+ * Stores Pack::Tasks::PruneAuth as JSON text and reads it back, for a distributed queue.
+ */
+internal struct PruneAuthTaskCodec
+{
+    /**
+     * The task data as JSON text.
+     */
+    public static function encode(const Pack::Tasks::PruneAuth& $task) : string
+    {
+        $p = nexus::work::TaskData();
+        return $p->text();
+    }
+
+    /**
+     * The task from its JSON text, or every field that does not read.
+     */
+    public static function decode(const string& $text) : result<Pack::Tasks::PruneAuth, nexus::work::DataError>
+    {
+        $p = try nexus::work::TaskData::parse($text);
+        try $p->done();
+        return .ok(Pack::Tasks::PruneAuth());
     }
 }
 
@@ -2345,6 +2525,9 @@ public function generated(nexus::Generated $g) : void
         return Pack::Actions::Api::MineDispatch::dispatch($payload);
     });
     $g->through<Pack::Actions::Api::Mine>([nexus::MiddlewareRef::of<Pack::Middleware::RequireUser>('Pack::Middleware::RequireUser')]);
+    $g->action<Pack::Actions::Api::OpenSession>('Pack::Actions::Api::OpenSession', [], function(nexus::Payload& $payload) : nexus::Response {
+        return Pack::Actions::Api::OpenSessionDispatch::dispatch($payload);
+    });
     $g->action<Pack::Actions::Api::Overview>('Pack::Actions::Api::Overview', [], function(nexus::Payload& $payload) : nexus::Response {
         return Pack::Actions::Api::OverviewDispatch::dispatch($payload);
     });
@@ -2409,6 +2592,9 @@ public function generated(nexus::Generated $g) : void
     $g->action<Pack::Actions::Repository::Metadata>('Pack::Actions::Repository::Metadata', [nexus::PathParam('rest', '', false)], function(nexus::Payload& $payload) : nexus::Response {
         return Pack::Actions::Repository::MetadataDispatch::dispatch($payload);
     });
+    $g->action<Pack::Actions::Repository::Search>('Pack::Actions::Repository::Search', [], function(nexus::Payload& $payload) : nexus::Response {
+        return Pack::Actions::Repository::SearchDispatch::dispatch($payload);
+    });
     $g->action<Pack::Actions::Web::Health>('Pack::Actions::Web::Health', [], function(nexus::Payload& $payload) : nexus::Response {
         return Pack::Actions::Web::HealthDispatch::dispatch($payload);
     });
@@ -2459,6 +2645,7 @@ public function generated(nexus::Generated $g) : void
     $g->name<Pack::Inputs::Callback>('Pack::Inputs::Callback');
     $g->name<Pack::Inputs::Listing>('Pack::Inputs::Listing');
     $g->name<Pack::Inputs::Days>('Pack::Inputs::Days');
+    $g->name<Pack::Inputs::OpenSession>('Pack::Inputs::OpenSession');
     $g->name<Pack::Middleware::RequireUser>('Pack::Middleware::RequireUser');
     $g->name<Pack::Providers::CoreProvider>('Pack::Providers::CoreProvider');
     $g->name<Pack::Queues::WorkerLane>('Pack::Queues::WorkerLane');
@@ -2480,6 +2667,7 @@ public function generated(nexus::Generated $g) : void
     $g->name<Pack::Support::Semver>('Pack::Support::Semver');
     $g->name<Pack::Support::Sparks>('Pack::Support::Sparks');
     $g->name<Pack::Tasks::ImportRepo>('Pack::Tasks::ImportRepo');
+    $g->name<Pack::Tasks::PruneAuth>('Pack::Tasks::PruneAuth');
     $g->name<Pack::Types::Caller>('Pack::Types::Caller');
     $g->name<Pack::Web::Asset>('Pack::Web::Asset');
     $g->name<Pack::Web::Assets>('Pack::Web::Assets');
@@ -2590,6 +2778,7 @@ public function tools(nexus::mcp::Offers $o) : void
     $o->add<Pack::Actions::Api::Logout>(Pack::Actions::Api::LogoutDispatch::offer());
     $o->add<Pack::Actions::Api::Me>(Pack::Actions::Api::MeDispatch::offer());
     $o->add<Pack::Actions::Api::Mine>(Pack::Actions::Api::MineDispatch::offer());
+    $o->add<Pack::Actions::Api::OpenSession>(Pack::Actions::Api::OpenSessionDispatch::offer());
     $o->add<Pack::Actions::Api::Overview>(Pack::Actions::Api::OverviewDispatch::offer());
     $o->add<Pack::Actions::Api::PackageRuns>(Pack::Actions::Api::PackageRunsDispatch::offer());
     $o->add<Pack::Actions::Api::PackageStats>(Pack::Actions::Api::PackageStatsDispatch::offer());
@@ -2609,6 +2798,7 @@ public function tools(nexus::mcp::Offers $o) : void
     $o->add<Pack::Actions::Repository::Discovery>(Pack::Actions::Repository::DiscoveryDispatch::offer());
     $o->add<Pack::Actions::Repository::Download>(Pack::Actions::Repository::DownloadDispatch::offer());
     $o->add<Pack::Actions::Repository::Metadata>(Pack::Actions::Repository::MetadataDispatch::offer());
+    $o->add<Pack::Actions::Repository::Search>(Pack::Actions::Repository::SearchDispatch::offer());
     $o->add<Pack::Actions::Web::Health>(Pack::Actions::Web::HealthDispatch::offer());
     $o->add<Pack::Actions::Web::Page>(Pack::Actions::Web::PageDispatch::offer());
     $o->add<Pack::Actions::Web::Home>(Pack::Actions::Web::HomeDispatch::offer());
@@ -2628,5 +2818,11 @@ public function tasks(nexus::work::Codecs $k) : void
     },
     function(const string& $text) : result<Pack::Tasks::ImportRepo, nexus::work::DataError> {
         return Pack::Tasks::ImportRepoTaskCodec::decode($text);
+    });
+    $k->add<Pack::Tasks::PruneAuth>('Pack::Tasks::PruneAuth', function(const Pack::Tasks::PruneAuth& $task) : string {
+        return Pack::Tasks::PruneAuthTaskCodec::encode($task);
+    },
+    function(const string& $text) : result<Pack::Tasks::PruneAuth, nexus::work::DataError> {
+        return Pack::Tasks::PruneAuthTaskCodec::decode($text);
     });
 }

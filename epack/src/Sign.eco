@@ -1,0 +1,14 @@
+namespace epack;
+
+/**
+ * The `Authorization` value of a request signed with session `$id`, `$secret`, as pack (nexus-auth)
+ * checks it: the hex HMAC-SHA256, under the secret, of the method, the target as sent (path and
+ * query), the unix time in seconds and the hex sha256 of the body, one per line.
+ */
+public function signature(const string& $id, const string& $secret, const string& $method, const string& $target, int64 $time, const string& $body) : string
+{
+    string $digest = crypto::hex(crypto::sha256($body));
+    string $text = "{$method}\n{$target}\n{$time}\n{$digest}";
+    string $sig = crypto::hex(crypto::hmacSha256($secret, $text));
+    return "Nexus-Sig id={$id},ts={$time},sig={$sig}";
+}

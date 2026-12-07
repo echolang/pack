@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { api, rememberNext, setToken } from './api'
+import { api, dropSession, rememberNext } from './api'
 
 /**
  * Starts GitHub sign-in: remembers where to come back to, then leaves for /auth/github. A server
@@ -31,9 +31,9 @@ export function useSignOut() {
     try {
       await api<void>('auth/logout', { method: 'POST' })
     } catch {
-      // the token is dropped here either way
+      // the session is forgotten here either way
     }
-    setToken(null)
+    dropSession()
     client.setQueryData(['me'], null)
     client.removeQueries({ queryKey: ['mine'] })
     client.removeQueries({ queryKey: ['tokens'] })

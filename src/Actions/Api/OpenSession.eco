@@ -1,0 +1,50 @@
+namespace Pack::Actions::Api;
+
+use Pack::DB::Model::ApiToken;
+use Pack::Services::TokenService;
+
+/**
+ * `POST /api/v1/auth/session`: opens a signed session, the one request under `/api/v1` that needs
+ * none. Without a token it is a session for nobody, which the web UI signs in on; with a `pack_` API
+ * token it is a session for the token's owner, carrying the token's scopes, for epack and CI. The
+ * answer holds the session's id and secret, shown this once; every request after signs itself with
+ * them.
+ */
+public class OpenSession : nexus::Action
+{
+    private nexus::auth::Sessions $sessions;
+
+    public constructor(nexus::auth::Sessions $sessions)
+    {
+        $this->sessions = $sessions;
+    }
+
+    public function handle(nexus::Payload& $payload, nexus::Body<Pack::Inputs::OpenSession> $in) : result<nexus::Response, nexus::Problem>
+    {
+        string $plain = $in->value->token;
+        if ($plain->empty()) {
+            $guest = try $this->sessions->open();
+            return .ok(OpenSession::answer($guest));
+        }
+        ApiToken? $found = try $payload->get<TokenService>()->find($plain);
+        ApiToken $t = guard $found else {
+            return .error(.unauthorized('the API token is unknown, expired or revoked', $reason: 'token_unknown'));
+        };
+        array<string> $scopes = [];
+        foreach (str::split($t->scopes, ' ') as $s) {
+            if (!string($s)->empty()) {
+                $scopes[] = string($s);
+            }
+        }
+        $scopes[] = TokenService::marker($t->id);
+        $opened = try $this->sessions->open("{$t->userId}", $scopes);
+        return .ok(OpenSession::answer($opened));
+    }
+
+    internal static function answer(nexus::auth::Opened $o) : nexus::Response
+    {
+        nexus::Response $r = nexus::Response(json: $o->json(), status: 201);
+        $r->header('Cache-Control', 'no-store');
+        return $r;
+    }
+}

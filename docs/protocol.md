@@ -33,7 +33,7 @@ For local work, `EPM_PACK_URL` replaces pack's address.
   "protocol": 1,
   "name": "pack",
   "packages": "https://pack.echoc.dev/p/{name}.json",
-  "search": "https://pack.echoc.dev/api/v1/search?q={query}"
+  "search": "https://pack.echoc.dev/search.json?q={query}"
 }
 ```
 
@@ -132,4 +132,37 @@ These endpoints are pack's own, not part of the protocol:
 - `/api/v1/…` covers search, package pages, download numbers (`overview` for the registry, a
   weekly `spark` on every listed package), the main module of a workspace member (`root`, with
   its folder in `path`), sign-in, tokens, sync, publish, yank and abandon.
-  `epack` and the web UI use it.
+  `epack` and the web UI use it, and every request to it is signed (below).
+
+### Calling the API
+
+Nothing under `/api/v1` answers without a signed session, except the request that opens one. The
+protocol above (`/epm.json`, `/p/`, `/dl/`, `/search.json`) needs none.
+
+1. `POST /api/v1/auth/session` with `{}` opens a session for nobody, enough to search and read.
+   With `{"token": "pack_…"}` it opens one for the token's owner, which does what the token's
+   scopes say and stops working the moment the token is revoked or expires. The answer,
+   `{"id": "…", "secret": "…", "expires_at": "…"}`, is the only time the secret is sent.
+2. Every request after carries
+
+   ```txt
+   Authorization: Nexus-Sig id=<session id>,ts=<unix seconds>,sig=<hex>
+   ```
+
+   where `sig` is the hex HMAC-SHA256, under the secret, of four lines: the method, the target as
+   sent (path and query), the same unix time, and the hex SHA-256 of the body (of the empty string
+   when there is none).
+
+```txt
+POST
+/api/v1/publish
+1730540000
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+The time may be five minutes off the server's either way. A `401` carries a `reason`:
+`session_required` (no signature), `signature_invalid`, `signature_stale`, `session_ended` (open a
+new one), `signed_in_required` (a session for nobody, where a person is needed), `token_unknown`
+or `token_revoked`. The web UI signs in with GitHub onto the session it already holds. Sessions
+for nobody last an hour from their last use, those of a person 30 days. `scripts/sign.sh` does all
+of it with curl and openssl.

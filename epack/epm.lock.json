@@ -2,14 +2,14 @@
   "lockVersion": 2,
   "packages": [
     {
-      "name": "echolang/libjson",
-      "version": "0.3.0",
+      "name": "echolang/libcommand",
+      "version": "0.1.6",
       "source": {
         "kind": "git",
-        "url": "https://github.com/echolang/libjson"
+        "url": "https://github.com/echolang/libcommand"
       },
-      "rev": "5d646d796c5ba5c60670231d80ec0f151a7598c6",
-      "sha256": "91bdc6d0a553efc11e46ff1dee29916367679ebb5f3d425b7e317ccf7407ff31",
+      "rev": "4020d4f35546c78372c06aa01248776bed596758",
+      "sha256": "4bfae8b9b27946520a9baa3cfa4cb4afa1d3cc91067e9593165442b54eb3bee5",
       "requires": []
     },
     {
@@ -24,14 +24,25 @@
       "requires": []
     },
     {
-      "name": "echolang/libcommand",
-      "version": "0.1.6",
+      "name": "echolang/libjson",
+      "version": "0.3.0",
       "source": {
         "kind": "git",
-        "url": "https://github.com/echolang/libcommand"
+        "url": "https://github.com/echolang/libjson"
       },
-      "rev": "4020d4f35546c78372c06aa01248776bed596758",
-      "sha256": "4bfae8b9b27946520a9baa3cfa4cb4afa1d3cc91067e9593165442b54eb3bee5",
+      "rev": "5d646d796c5ba5c60670231d80ec0f151a7598c6",
+      "sha256": "91bdc6d0a553efc11e46ff1dee29916367679ebb5f3d425b7e317ccf7407ff31",
+      "requires": []
+    },
+    {
+      "name": "echolang/libcrypto",
+      "version": "0.3.3",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/echolang/libcrypto"
+      },
+      "rev": "3fba8f815d9e64bdad62e2b7182322061690ce39",
+      "sha256": "967109386299591b31f1a257597e6931800e241435b3b81b959404149e49e343",
       "requires": []
     }
   ]

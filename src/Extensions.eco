@@ -13,8 +13,9 @@ public function extensions() : array<nexus::Extension>
         // Postgres from NEXUS_DATABASE_URL, a session per request, and `migrate`
         nexus::carbon::Extension((nexus::carbon::DatabaseConfig $config) => Pack::DB::open($config), Pack::DB::migrations(), grammar: carbon::ddl::Postgres()),
 
-        // bearer tokens: the web UI holds one after signing in with GitHub
-        nexus::auth::Extension('pack', stores: .provided, guards: [nexus::auth::BuiltinGuard::bearer]),
+        // signed sessions only: every request under /api/v1 is signed with one (App.eco), the web
+        // UI's, or one epack and CI open with a pack_ API token
+        nexus::auth::Extension('pack', stores: .provided, guards: [nexus::auth::BuiltinGuard::signed]),
         nexus::auth::carbon::Extension(),
 
         // imports wait in the database and run on worker threads

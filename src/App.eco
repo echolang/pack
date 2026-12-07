@@ -31,16 +31,27 @@ public class App : nexus::Extension
         foreach ($this->providers() as const &$p) {
             $app->register($p);
         }
+        // nothing under /api/v1 answers without a signed session, but opening one
+        $app->bind<nexus::auth::RequireSession>(shared: (Container $c) => nexus::auth::RequireSession(
+            $c->get<nexus::auth::Guards>(), under: '/api/v1', except: [type_id<Pack::Actions::Api::OpenSession>()]));
+        $app->middleware<nexus::auth::RequireSession>();
+
+        // the repository protocol epm reads: public, no session
         $app->bindAction<Pack::Actions::Repository::Discovery>(() => Pack::Actions::Repository::Discovery())
             ->route([.get], '/epm.json');
         $app->bindAction<Pack::Actions::Repository::Metadata>(() => Pack::Actions::Repository::Metadata())
             ->route([.get], '/p/{rest*}');
         $app->bindAction<Pack::Actions::Repository::Download>(() => Pack::Actions::Repository::Download())
             ->route([.get], '/dl/{rest*}');
+        $app->bindAction<Pack::Actions::Repository::Search>(() => Pack::Actions::Repository::Search())
+            ->route([.get], '/search.json');
         $app->bindAction<Pack::Actions::Auth::Start>(() => Pack::Actions::Auth::Start())
             ->route([.get], '/auth/github');
         $app->bindAction<Pack::Actions::Auth::Callback>(() => Pack::Actions::Auth::Callback())
             ->route([.get], '/auth/github/callback');
+        // the API, signed: the web UI, epack and CI open a session first
+        $app->bindAction<Pack::Actions::Api::OpenSession>((Container $c) => Pack::Actions::Api::OpenSession($c->get<nexus::auth::Sessions>()))
+            ->route([.post], '/api/v1/auth/session');
         $app->bindAction<Pack::Actions::Api::Handoff>(() => Pack::Actions::Api::Handoff())
             ->route([.post], '/api/v1/auth/handoff');
         $app->bindAction<Pack::Actions::Api::Logout>((Container $c) => Pack::Actions::Api::Logout($c->get<nexus::auth::Guards>()))

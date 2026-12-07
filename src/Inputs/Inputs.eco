@@ -117,3 +117,14 @@ public struct Days
     #[nexus::rule: { min: 1, max: 365 }]
     public int64 $days = 90;
 }
+
+/**
+ * `POST /api/v1/auth/session`: a session for nobody, or, with a `pack_` API token, one for the
+ * token's owner that does what the token's scopes say.
+ */
+#[nexus::input]
+public struct OpenSession
+{
+    #[nexus::rule: { trim: true, max: 100 }]
+    public string $token = '';
+}

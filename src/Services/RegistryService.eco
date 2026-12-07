@@ -2,7 +2,7 @@ namespace Pack::Services;
 
 use std::time;
 use Pack::DB::Model::{Download, DownloadRepository, DownloadTable, ImportRun, ImportRunRepository, ImportRunTable, Package, PackageRepository, PackageTable, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
-use Pack::GitHub::Repo;
+use Pack::GitHub::{Account, Repo};
 use Pack::Inputs::{Abandon, NewPackage, Publish, Yank};
 use Pack::Queues::JobQueue;
 use Pack::Support::{Names, Sparks};
@@ -203,9 +203,9 @@ public class RegistryService
             return .error(nexus::Problem::field('repository', 'format', 'a GitHub repository, like https://github.com/echopack/calendar'));
         };
         Repo $repo = try $this->access->pushable($c, $ref);
-        bool $claim = try $this->claimable($c, $repo, $in->name);
+        Account? $admin = try $this->administered($c, $repo, $in->name);
         Registration $reg = Registration($repository: $in->repository, $path: $in->path, $name: $in->name, $members: $in->members);
-        Package $made = try $this->imports->register($reg, $repo, $c->user->id, $claim);
+        Package $made = try $this->imports->register($reg, $repo, $c->user->id, $admin);
         ImportRun $run = try $this->start($repo->id, 'register', '', $in->members, $c);
         json::Value $o = json::object();
         $o['package'] = Views::summary($made);
@@ -240,7 +240,7 @@ public class RegistryService
                 continue;
             }
             Registration $reg = Registration($repository: $in->repository, $path: $dir);
-            Package $made = try $this->imports->register($reg, $repo, $c->user->id, false);
+            Package $made = try $this->imports->register($reg, $repo, $c->user->id, null);
             $registered[] = json::str($made->name);
         }
         ImportRun $run = try $this->start($repo->id, 'publish', $in->tag, false, $c);
@@ -356,19 +356,16 @@ public class RegistryService
     }
 
     /**
-     * Whether the vendor of `$name` may be claimed for `$repo` by the caller.
+     * The GitHub account the vendor of `$name` is, when it is not `$repo`'s owner and the caller
+     * administers it; null otherwise, which leaves the vendor to `$repo`'s owner alone.
      */
-    internal function claimable(const Caller& $c, const Repo& $repo, const string& $name) : result<bool, nexus::Problem>
+    internal function administered(const Caller& $c, const Repo& $repo, const string& $name) : result<Account?, nexus::Problem>
     {
         if ($name->empty() || Names::vendor($name) == str::lower($repo->owner)) {
-            return .ok(false);
+            return .ok(null);
         }
-        bool $known = try $this->vendors->find()->where(VendorTable::$name == Names::vendor($name))->exists();
-        if ($known) {
-            return .ok(false);
-        }
-        bool $may = try $this->access->claims($c, $repo);
-        return .ok($may);
+        Account? $a = try $this->access->administers($c, Names::vendor($name));
+        return .ok($a);
     }
 
     /**

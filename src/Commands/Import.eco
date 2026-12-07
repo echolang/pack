@@ -2,12 +2,14 @@ namespace Pack::Commands;
 
 use std::io;
 use Pack::DB::Model::{ImportRun, Package};
-use Pack::GitHub::Repo;
+use Pack::GitHub::{Account, GitHub, Repo};
+use Pack::Support::Names;
 use Pack::Services::{ImportService, RepoRef, Registration};
 
 /**
  * `import <repository> [--path <dir>] [--name <name>] [--members]`: registers a package without
- * asking anybody's permission and reads its tags right away. For whoever runs pack, to seed it.
+ * asking anybody's permission and reads its tags right away. For whoever runs pack, to seed it. A
+ * vendor other than the owner's login still has to be a GitHub account, and belongs to it.
  */
 public class Import : nexus::Command
 {
@@ -42,19 +44,28 @@ public class Import : nexus::Command
         };
         nexus::Payload $payload = $kernel->background('command', 'import');
         ImportService $imports = $payload->get<ImportService>();
-        int32 $code = Import::go($imports, $ref, $in->value('path'), $in->value('name'), $in->flag('members'));
+        int32 $code = Import::go($imports, $payload->get<GitHub>(), $ref, $in->value('path'), $in->value('name'), $in->flag('members'));
         nexus::Kernel::finish($payload);
         return $code;
     }
 
-    internal static function go(ImportService $imports, const RepoRef& $ref, const string& $path, const string& $name, bool $members) : int32
+    internal static function go(ImportService $imports, GitHub $github, const RepoRef& $ref, const string& $path, const string& $name, bool $members) : int32
     {
         Repo $repo = guard $imports->read($ref) else ($p) {
             io::eprintln("import: {$p->detail(nexus::Mode::dev)}");
             return 1;
         };
         Registration $reg = Registration($repository: "{$ref->owner}/{$ref->name}", $path: $path, $name: $name, $members: $members);
-        result<Package, nexus::Problem> $made = $imports->register($reg, $repo, null, true);
+        // whoever runs pack may name any vendor, as long as it is a GitHub account: it is tied to it
+        Account? $admin = null;
+        if (!$name->empty() && Names::vendor($name) != str::lower($repo->owner)) {
+            Account? $found = guard $github->account(Names::vendor($name)) else ($e) {
+                io::eprintln("import: {$e}");
+                return 1;
+            };
+            $admin = $found;
+        }
+        result<Package, nexus::Problem> $made = $imports->register($reg, $repo, null, $admin);
         if ($made->failed()) {
             string $why = $made->failure()->detail(nexus::Mode::dev);
             io::println("import: {$why}; reading its tags anyway");

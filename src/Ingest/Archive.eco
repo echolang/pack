@@ -75,3 +75,34 @@ public function unpack(GitHub $github, const string& $url, int64 $most) : result
     std::fs::remove($archive);
     return .ok(Unpacked($work: $dir, $root: $root, $sha256: $sha));
 }
+
+/**
+ * Whether `$path` is a regular file itself, not a symlink to one: an archive's links may point
+ * anywhere on the server, so pack never reads through them.
+ */
+public function regular(const string& $path) : bool
+{
+    std::fs::fileinfo $info = guard std::fs::linkinfo($path) else {
+        return false;
+    };
+    return $info->kind == std::fs::filekind::file;
+}
+
+/**
+ * Whether `$dir`, links resolved, is `$root` or below it. False when either cannot be resolved.
+ */
+public function inside(const string& $root, const string& $dir) : bool
+{
+    std::fs::path $top = guard std::fs::realpath($root) else {
+        return false;
+    };
+    std::fs::path $at = guard std::fs::realpath($dir) else {
+        return false;
+    };
+    string $t = $top->string();
+    string $a = $at->string();
+    if ($a == $t) {
+        return true;
+    }
+    return $a->starts("{$t}/");
+}

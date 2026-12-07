@@ -111,9 +111,39 @@ public class GitHub
     }
 
     /**
-     * Whether the person `$token` belongs to administers the organization `$org`.
+     * The GitHub user or organization `$login`, null when there is none. Read with `$token` (a
+     * person's), or pack's own token when it is empty.
      */
-    public function administers(const string& $org, const string& $token) : result<bool, GitHubError>
+    public function account(const string& $login, const string& $token = '') : result<Account?, GitHubError>
+    {
+        result<json::Value, GitHubError> $got = $this->send(.get("{$this->api}/users/{$login}"), $token);
+        json::Value $doc = guard $got else ($e) {
+            bool $missing = match ($e) {
+                .refused($s, $m) => $s == 404,
+                .unreachable($d) => false,
+                .garbled($d) => false,
+            };
+            if ($missing) {
+                return .ok(null);
+            }
+            return .error($e);
+        };
+        Account $a = Account($login: Jsons::str($doc, 'login'));
+        $a->id = Jsons::int($doc, 'id');
+        $a->name = Jsons::str($doc, 'name');
+        $a->avatarUrl = Jsons::str($doc, 'avatar_url');
+        $a->type = Jsons::str($doc, 'type', 'User');
+        if ($a->id == 0 || $a->login->empty()) {
+            return .error(.garbled('the account has no id or login'));
+        }
+        return .ok($a);
+    }
+
+    /**
+     * Whether the person `$token` belongs to administers the organization `$org`, whose GitHub id
+     * is `$orgId`: a login that changed hands since does not count.
+     */
+    public function administers(const string& $org, int64 $orgId, const string& $token) : result<bool, GitHubError>
     {
         result<json::Value, GitHubError> $got = $this->send(.get("{$this->api}/user/memberships/orgs/{$org}"), $token);
         json::Value $doc = guard $got else ($e) {
@@ -128,7 +158,8 @@ public class GitHub
             }
             return .error($e);
         };
-        return .ok(Jsons::str($doc, 'state') == 'active' && Jsons::str($doc, 'role') == 'admin');
+        json::Value $membership = $doc->get('organization') ?? json::object();
+        return .ok(Jsons::str($doc, 'state') == 'active' && Jsons::str($doc, 'role') == 'admin' && Jsons::int($membership, 'id') == $orgId);
     }
 
     /**

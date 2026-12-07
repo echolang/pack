@@ -27,6 +27,59 @@ test the_tree_hash_is_epms
 }
 
 #[group: "unit"]
+test a_symlinked_readme_is_never_read
+{
+    std::fs::path $dir = guard std::fs::tempdir();
+    string $root = $dir->string();
+    guard std::fs::mkdir("{$root}/tree");
+    guard std::fs::writefile("{$root}/secret", 'PACK_KEY=hunter2');
+    guard std::fs::symlink("{$root}/secret", "{$root}/tree/README.md");
+    guard std::fs::writefile("{$root}/tree/README", 'the real one');
+    string $text = Pack::Ingest::readme("{$root}/tree", 1024);
+    std::fs::remove_all($root);
+    expect($text)->is('the real one');
+}
+
+#[group: "unit"]
+test a_symlinked_module_eco_is_refused
+{
+    std::fs::path $dir = guard std::fs::tempdir();
+    string $root = $dir->string();
+    guard std::fs::mkdir("{$root}/tree");
+    guard std::fs::writefile("{$root}/secret", '#[module: "x"]');
+    guard std::fs::symlink("{$root}/secret", "{$root}/tree/module.eco");
+    result<Manifest, string> $read = Manifest::read('echoc', "{$root}/tree");
+    std::fs::remove_all($root);
+    expect($read->failed())->yes();
+    expect($read->failure())->is('module.eco is not a regular file');
+}
+
+#[group: "unit"]
+test a_directory_linked_out_of_the_tree_is_not_inside
+{
+    std::fs::path $dir = guard std::fs::tempdir();
+    string $root = $dir->string();
+    guard std::fs::mkdir("{$root}/tree");
+    guard std::fs::mkdir("{$root}/tree/sub");
+    guard std::fs::mkdir("{$root}/elsewhere");
+    guard std::fs::symlink("{$root}/elsewhere", "{$root}/tree/link");
+    guard std::fs::symlink('sub', "{$root}/tree/near");
+    bool $sub = Pack::Ingest::inside("{$root}/tree", "{$root}/tree/sub");
+    bool $near = Pack::Ingest::inside("{$root}/tree", "{$root}/tree/near");
+    bool $self = Pack::Ingest::inside("{$root}/tree", "{$root}/tree");
+    bool $link = Pack::Ingest::inside("{$root}/tree", "{$root}/tree/link");
+    bool $missing = Pack::Ingest::inside("{$root}/tree", "{$root}/tree/missing");
+    bool $sibling = Pack::Ingest::inside("{$root}/tree", "{$root}/tree-other");
+    std::fs::remove_all($root);
+    expect($sub)->yes();
+    expect($near)->yes();
+    expect($self)->yes();
+    expect($link)->no();
+    expect($missing)->no();
+    expect($sibling)->no();
+}
+
+#[group: "unit"]
 test a_manifest_keeps_what_the_protocol_needs
 {
     string $text = '{"name":"http","version":"0.1.0","requires":[{"name":"echolang/libhttp","version":"^0.2.11","source":{"kind":"git","url":"https://github.com/echolang/libhttp"},"rev":null},{"name":"echopack/calendar","version":"^0.1","source":null,"rev":null},{"name":"acme/x","version":"^1","source":{"kind":"repository","name":"acme"},"rev":null}],"members":["modules/a"],"tools":[{"namespace":"epm","name":"echoc","value":{"kind":"string","text":">=0.16.0"}},{"namespace":"epm","name":"description","value":{"kind":"string","text":"HTTP"}}]}';

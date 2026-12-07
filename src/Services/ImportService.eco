@@ -3,7 +3,7 @@ namespace Pack::Services;
 use std::time;
 use Pack::Config::PackConfig;
 use Pack::DB::Model::{ImportRun, ImportRunRepository, Package, PackageRepository, PackageTable, User, UserRepository, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
-use Pack::GitHub::{GitHub, Repo, Tag};
+use Pack::GitHub::{Account, GitHub, Repo, Tag};
 use Pack::Ingest::{Manifest, Unpacked};
 use Pack::Support::{Names, Semver};
 
@@ -142,11 +142,11 @@ public class ImportService
     }
 
     /**
-     * Makes `$in` a package of `$repo`. A vendor belongs to the GitHub owner it was first claimed
-     * for; a vendor other than the owner's own login is only claimed when `$claim` says the caller
-     * may (they administer the owner).
+     * Makes `$in` a package of `$repo`. A vendor is a GitHub account: its own repositories register
+     * under it, and so does any repository when `$admin` is that account, which the caller was
+     * found to administer.
      */
-    public function register(const Registration& $in, const Repo& $repo, int64? $by, bool $claim) : result<Package, nexus::Problem>
+    public function register(const Registration& $in, const Repo& $repo, int64? $by, Account? $admin) : result<Package, nexus::Problem>
     {
         if (!Names::path($in->path)) {
             return .error(nexus::Problem::field('path', 'format', 'a directory of the repository, like modules/http'));
@@ -166,7 +166,7 @@ public class ImportService
         if ($twice) {
             return .error(.conflict("that directory of {$repo->owner}/{$repo->name} is already a package"));
         }
-        Vendor $vendor = try $this->vendor(Names::vendor($name), $repo, $by, $claim);
+        Vendor $vendor = try $this->vendor(Names::vendor($name), $repo, $by, $admin);
         Package $p = Package($name: $name, $repoOwner: $repo->owner, $repoName: $repo->name);
         $p->vendorId = $vendor->id;
         $p->repoId = $repo->id;
@@ -381,6 +381,15 @@ public class ImportService
             $run->log->append("members: only a package at the repository's root has members\n");
             return .ok;
         };
+        // members take the root's vendor, which was granted when the root was registered
+        Vendor? $held = try $this->vendors->find()->get($root->vendorId);
+        Account? $admin = null;
+        if ($held != null) {
+            Vendor $v = guard $held;
+            Account $owner = Account($login: $v->githubOwner);
+            $owner->id = $v->githubOwnerId;
+            $admin = $owner;
+        }
         string $url = Pack::Ingest::codeload($repo->owner, $repo->name, $newest->tag->sha);
         Unpacked $u = guard Pack::Ingest::unpack($this->github, $url, $this->most()) else ($e) {
             return .error(.unavailable($e));
@@ -395,6 +404,10 @@ public class ImportService
             if (!Names::path($member) || skipped($member)) {
                 continue;
             }
+            if (!Pack::Ingest::inside($u->root, "{$u->root}/{$member}")) {
+                $run->log->append("members: {$member} leaves the repository\n");
+                continue;
+            }
             bool $there = std::fs::exists("{$u->root}/{$member}/module.eco")->or(false);
             if (!$there) {
                 continue;
@@ -402,7 +415,7 @@ public class ImportService
             string $named = "{$root->name}/";
             $named->append(str::lower($member));
             Registration $in = Registration($repository: $repo->owner, $path: $member, $name: $named);
-            result<Package, nexus::Problem> $made = $this->register($in, $repo, $run->userId, false);
+            result<Package, nexus::Problem> $made = $this->register($in, $repo, $run->userId, $admin);
             Package $p = guard $made else ($e) {
                 $run->log->append("members: {$member} stays out: {$e->detail(nexus::Mode::prod)}\n");
                 continue;
@@ -450,6 +463,10 @@ public class ImportService
             string $dir = $u->root;
             if (!$p->path->empty()) {
                 $dir = "{$u->root}/{$p->path}";
+                if (!Pack::Ingest::inside($u->root, $dir)) {
+                    $run->log->append("{$t->tag->name}: {$p->name}: {$p->path} leaves the repository\n");
+                    continue;
+                }
             }
             result<Manifest, string> $read = Manifest::read($this->config->echoc, $dir);
             Manifest $m = guard $read else ($e) {
@@ -529,24 +546,39 @@ public class ImportService
     }
 
     /**
-     * The vendor `$name`, claimed for the owner of `$repo` when it is new.
+     * The vendor `$name` for a package of `$repo`. A vendor is the GitHub account of that name: the
+     * account's own repositories use it, and so does any repository when `$admin`, an account the
+     * caller administers, is it. A new vendor is made for whichever of the two it is.
      */
-    internal function vendor(const string& $name, const Repo& $repo, int64? $by, bool $claim) : result<Vendor, nexus::Problem>
+    internal function vendor(const string& $name, const Repo& $repo, int64? $by, Account? $admin) : result<Vendor, nexus::Problem>
     {
         Vendor? $found = try $this->vendors->find()->where(VendorTable::$name == $name)->first();
         if ($found != null) {
             Vendor $v = guard $found;
-            if ($v->githubOwnerId != $repo->ownerId) {
-                return .error(.forbidden("the vendor {$name} belongs to the GitHub owner {$v->githubOwner}"));
+            if ($v->githubOwnerId == $repo->ownerId) {
+                return .ok($v);
             }
-            return .ok($v);
-        }
-        if ($name != str::lower($repo->owner) && !$claim) {
-            return .error(.forbidden("the vendor {$name} is not {$repo->owner}'s name on GitHub; an admin of {$repo->owner} has to claim it"));
+            if ($admin != null) {
+                Account $a = guard $admin;
+                if ($a->id == $v->githubOwnerId) {
+                    return .ok($v);
+                }
+            }
+            return .error(.forbidden("only an admin of {$v->githubOwner} on GitHub registers names under {$name}"));
         }
         Vendor $v = Vendor($name: $name, $githubOwner: $repo->owner);
         $v->githubOwnerId = $repo->ownerId;
         $v->claimedBy = $by;
+        if ($name != str::lower($repo->owner)) {
+            Account $a = guard $admin else {
+                return .error(.forbidden("the vendor {$name} is no GitHub account you administer"));
+            };
+            if (str::lower($a->login) != $name || $a->id == 0) {
+                return .error(.forbidden("the vendor {$name} is no GitHub account you administer"));
+            }
+            $v->githubOwner = $a->login;
+            $v->githubOwnerId = $a->id;
+        }
         Vendor $made = try $this->vendors->create($v);
         return .ok($made);
     }

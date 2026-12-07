@@ -1,7 +1,7 @@
 namespace Pack::Services;
 
 use Pack::DB::Model::{Package, User};
-use Pack::GitHub::{GitHub, Repo};
+use Pack::GitHub::{Account, GitHub, Repo};
 use Pack::Types::Caller;
 
 /**
@@ -56,18 +56,30 @@ public class AccessService
     }
 
     /**
-     * Whether the caller may claim a vendor other than the owner's login for `$repo`: they
-     * administer the organization, or they are the user who owns it.
+     * The GitHub account `$vendor` names, when the caller administers it: it is their own user, or
+     * an organization they are an admin of. Null when there is no such account or they do not.
      */
-    public function claims(const Caller& $c, const Repo& $repo) : result<bool, nexus::Problem>
+    public function administers(const Caller& $c, const string& $vendor) : result<Account?, nexus::Problem>
     {
-        if ($repo->ownerType != 'Organization') {
-            return .ok($repo->ownerId == $c->user->githubId);
-        }
         string $token = try $this->token($c->user);
-        bool $admin = guard $this->github->administers($repo->owner, $token) else ($e) {
+        Account? $found = guard $this->github->account($vendor, $token) else ($e) {
             return .error(.unavailable("{$e}"));
         };
-        return .ok($admin);
+        Account $a = guard $found else {
+            return .ok(null);
+        };
+        if ($a->type != 'Organization') {
+            if ($a->id == $c->user->githubId) {
+                return .ok($a);
+            }
+            return .ok(null);
+        }
+        bool $admin = guard $this->github->administers($a->login, $a->id, $token) else ($e) {
+            return .error(.unavailable("{$e}"));
+        };
+        if ($admin) {
+            return .ok($a);
+        }
+        return .ok(null);
     }
 }

@@ -39,6 +39,9 @@ public struct Manifest
         if (!$there) {
             return .error('there is no module.eco');
         }
+        if (!regular($file)) {
+            return .error('module.eco is not a regular file');
+        }
         array<string> $args = ['build', '-p', 'manifest', '-m', $file];
         std::process::output $o = guard std::process::command($echoc, $args)->output() else ($e) {
             return .error("running {$echoc}: {$e}");
@@ -115,13 +118,18 @@ public struct Manifest
 }
 
 /**
- * The README of the directory `$dir`, at most `$most` bytes, empty when there is none.
+ * The README of the directory `$dir`, at most `$most` bytes, empty when there is none. A README
+ * that is a symlink is passed over.
  */
 public function readme(const string& $dir, usize $most) : string
 {
     array<string> $names = ['README.md', 'readme.md', 'Readme.md', 'README.markdown', 'README'];
     foreach ($names as const &$n) {
-        result<string, std::io::ioerror> $text = std::fs::readfile("{$dir}/{$n}");
+        string $file = "{$dir}/{$n}";
+        if (!regular($file)) {
+            continue;
+        }
+        result<string, std::io::ioerror> $text = std::fs::readfile($file);
         if ($text->has_value()) {
             string $found = $text->unwrap();
             if ($found->size() > $most) {

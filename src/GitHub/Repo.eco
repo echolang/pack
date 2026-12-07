@@ -42,7 +42,7 @@ public struct Tag
 }
 
 /**
- * Somebody signed in to GitHub.
+ * A GitHub user or organization.
  */
 public struct Account
 {
@@ -50,4 +50,9 @@ public struct Account
     public string $login;
     public string $name = '';
     public string $avatarUrl = '';
+
+    /**
+     * `User` or `Organization`.
+     */
+    public string $type = 'User';
 }

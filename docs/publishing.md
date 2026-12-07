@@ -9,8 +9,11 @@ and checks the hashes pack listed.
 
 Sign in at https://pack.echoc.dev with GitHub and choose **Add package**: the repository, the
 directory of the package if it is not the root, and the name. The name defaults to
-`owner/repo[/directory]` in lowercase. The first segment is the vendor, and it belongs to the GitHub
-owner: only somebody who administers that user or organization registers a name under it.
+`owner/repo[/directory]` in lowercase. The first segment is the vendor, and it is a GitHub user or
+organization: its own repositories register names under it, and so can somebody who administers it
+from any repository. An admin of `echopack` publishes `mario-deluna/calendar` as
+`echopack/calendar`; anybody else picking `echopack` is turned away. A vendor that is no GitHub
+account is never handed out.
 
 You need push rights to the repository. pack keeps no maintainer lists: whoever may push to the
 repository manages its packages.

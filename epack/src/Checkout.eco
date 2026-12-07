@@ -152,6 +152,11 @@ public function readCheckout(const string& $dir, const string& $tag, const strin
         return .ok($c);
     }
     $c->paths[] = under($prefix, '.');
+    // only a workspace has members, and only finding them needs echoc
+    string $manifest = std::fs::readfile("{$dir}/module.eco")->or('');
+    if (!$manifest->contains('#[workspace')) {
+        return .ok($c);
+    }
     std::process::output $o = guard std::process::command('echoc', ['build', '-p', 'manifest', '-m', "{$dir}/module.eco"])->output() else ($e) {
         return .error("echoc could not run: {$e}");
     };

@@ -91,11 +91,25 @@ runs:
         echo "epack $("$dir/epack" --version) from $base"
         echo "bin=$dir/epack" >> "$GITHUB_OUTPUT"
 
+    # epack reads a workspace's members with `echoc build -p manifest`, which only parses
+    - name: Workspace
+      id: workspace
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        INPUT_ONLY: ${{ inputs.only }}
+      run: |
+        if [ -z "$INPUT_ONLY" ] && grep -q '#\[workspace' module.eco 2>/dev/null; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Set up Echo
-      if: steps.download.outputs.fallback == 'true'
+      if: steps.download.outputs.fallback == 'true' || steps.workspace.outputs.found == 'true'
       uses: echolang/setup-echo@v1
       with:
         version: ${{ inputs.echo-version }}
+        # clang only links; reading a manifest needs none
+        install-clang: ${{ steps.download.outputs.fallback == 'true' }}
 
     - name: Build epack
       id: build

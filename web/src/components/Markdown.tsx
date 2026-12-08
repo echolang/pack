@@ -1,11 +1,13 @@
 import { memo, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
+import rehypeShikiFromHighlighter from '@shikijs/rehype/core'
 import { CopyButton } from './CopyButton'
 import { githubRepo } from '@/lib/format'
+import { highlighter, highlightTheme, highlightTransformers } from '@/lib/highlight'
 import { cn } from '@/lib/utils'
 
 interface HastNode {
@@ -64,6 +66,13 @@ const components: Components = {
   ),
 }
 
+// shiki runs after sanitize, which would strip its spans; code blocks in other languages stay plain
+const rehypePlugins: Options['rehypePlugins'] = [
+  rehypeRaw,
+  rehypeSanitize,
+  [rehypeShikiFromHighlighter, highlighter, { theme: highlightTheme, transformers: highlightTransformers }],
+]
+
 export const Markdown = memo(function Markdown({
   children,
   repository,
@@ -79,7 +88,7 @@ export const Markdown = memo(function Markdown({
     <div className={cn('prose-pack', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeSanitize]}
+        rehypePlugins={rehypePlugins}
         urlTransform={rewriter(repository, path)}
         components={components}
       >

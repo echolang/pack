@@ -12,32 +12,32 @@ public struct Assets
      */
     public static function find(const string& $path) : Asset?
     {
-        if ($path == 'assets/Dashboard-D46UhJwq.js') {
-            return Asset('assets/Dashboard-D46UhJwq.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Dashboard-D46UhJwq.js'), std::embed::bytes('../../web/dist/assets/Dashboard-D46UhJwq.js.gz'), '"fd34ed98fe5bac65"');
+        if ($path == 'assets/Dashboard-BPJHla39.js') {
+            return Asset('assets/Dashboard-BPJHla39.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Dashboard-BPJHla39.js'), std::embed::bytes('../../web/dist/assets/Dashboard-BPJHla39.js.gz'), '"a3377b763b4928f9"');
         }
-        if ($path == 'assets/Docs-UOLWOFJh.js') {
-            return Asset('assets/Docs-UOLWOFJh.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Docs-UOLWOFJh.js'), std::embed::bytes('../../web/dist/assets/Docs-UOLWOFJh.js.gz'), '"fe0b8a791debd538"');
+        if ($path == 'assets/Docs-BohQCGXP.js') {
+            return Asset('assets/Docs-BohQCGXP.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Docs-BohQCGXP.js'), std::embed::bytes('../../web/dist/assets/Docs-BohQCGXP.js.gz'), '"61306f68dde04013"');
         }
-        if ($path == 'assets/DownloadsChart-ChWIo-Uc.js') {
-            return Asset('assets/DownloadsChart-ChWIo-Uc.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/DownloadsChart-ChWIo-Uc.js'), std::embed::bytes('../../web/dist/assets/DownloadsChart-ChWIo-Uc.js.gz'), '"b7f674b5ad8080c4"');
+        if ($path == 'assets/DownloadsChart-D2ZVUtLI.js') {
+            return Asset('assets/DownloadsChart-D2ZVUtLI.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/DownloadsChart-D2ZVUtLI.js'), std::embed::bytes('../../web/dist/assets/DownloadsChart-D2ZVUtLI.js.gz'), '"dac69c90ce047b40"');
         }
-        if ($path == 'assets/Markdown-DI5XeqTo.js') {
-            return Asset('assets/Markdown-DI5XeqTo.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Markdown-DI5XeqTo.js'), std::embed::bytes('../../web/dist/assets/Markdown-DI5XeqTo.js.gz'), '"1e6c97ca29bd20f8"');
+        if ($path == 'assets/Markdown-D52yvL4T.js') {
+            return Asset('assets/Markdown-D52yvL4T.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Markdown-D52yvL4T.js'), std::embed::bytes('../../web/dist/assets/Markdown-D52yvL4T.js.gz'), '"68d32eea4d0e1595"');
         }
-        if ($path == 'assets/NewPackage-Chzpcsgc.js') {
-            return Asset('assets/NewPackage-Chzpcsgc.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/NewPackage-Chzpcsgc.js'), std::embed::bytes('../../web/dist/assets/NewPackage-Chzpcsgc.js.gz'), '"34864c4a35c6ab5c"');
+        if ($path == 'assets/NewPackage-CnAU2mNz.js') {
+            return Asset('assets/NewPackage-CnAU2mNz.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/NewPackage-CnAU2mNz.js'), std::embed::bytes('../../web/dist/assets/NewPackage-CnAU2mNz.js.gz'), '"6429db36e8a600e6"');
         }
-        if ($path == 'assets/RequireAuth-C5XWzdno.js') {
-            return Asset('assets/RequireAuth-C5XWzdno.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/RequireAuth-C5XWzdno.js'), std::embed::bytes('../../web/dist/assets/RequireAuth-C5XWzdno.js.gz'), '"dba34e447ff341a4"');
+        if ($path == 'assets/RequireAuth-LGPAv6q4.js') {
+            return Asset('assets/RequireAuth-LGPAv6q4.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/RequireAuth-LGPAv6q4.js'), std::embed::bytes('../../web/dist/assets/RequireAuth-LGPAv6q4.js.gz'), '"333b541ca1065fbc"');
         }
-        if ($path == 'assets/SignedIn-CURZLYW5.js') {
-            return Asset('assets/SignedIn-CURZLYW5.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/SignedIn-CURZLYW5.js'), std::embed::bytes('../../web/dist/assets/SignedIn-CURZLYW5.js.gz'), '"4aef01fbc1e6ffa8"');
+        if ($path == 'assets/SignedIn-Ce253j2B.js') {
+            return Asset('assets/SignedIn-Ce253j2B.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/SignedIn-Ce253j2B.js'), std::embed::bytes('../../web/dist/assets/SignedIn-Ce253j2B.js.gz'), '"5b23a1c0ef8546ac"');
         }
-        if ($path == 'assets/Tokens-DMqJhKIV.js') {
-            return Asset('assets/Tokens-DMqJhKIV.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Tokens-DMqJhKIV.js'), std::embed::bytes('../../web/dist/assets/Tokens-DMqJhKIV.js.gz'), '"cdf6f37ac0bb1126"');
+        if ($path == 'assets/Tokens-OYE6QGlk.js') {
+            return Asset('assets/Tokens-OYE6QGlk.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/Tokens-OYE6QGlk.js'), std::embed::bytes('../../web/dist/assets/Tokens-OYE6QGlk.js.gz'), '"314bd96eceae9ae3"');
         }
-        if ($path == 'assets/checkbox-CcIMbgB9.js') {
-            return Asset('assets/checkbox-CcIMbgB9.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/checkbox-CcIMbgB9.js'), std::embed::bytes('../../web/dist/assets/checkbox-CcIMbgB9.js.gz'), '"f6f1677346377099"');
+        if ($path == 'assets/checkbox-12sb682I.js') {
+            return Asset('assets/checkbox-12sb682I.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/checkbox-12sb682I.js'), std::embed::bytes('../../web/dist/assets/checkbox-12sb682I.js.gz'), '"0bb4b72ede7b3e0e"');
         }
         if ($path == 'assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2') {
             return Asset('assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2'), '', '"2317fa4bb293c9c0"');
@@ -63,17 +63,17 @@ public struct Assets
         if ($path == 'assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2') {
             return Asset('assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2', 'font/woff2', std::embed::bytes('../../web/dist/assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2'), '', '"775b428c7cc88949"');
         }
-        if ($path == 'assets/index-CeJcygSj.css') {
-            return Asset('assets/index-CeJcygSj.css', 'text/css; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-CeJcygSj.css'), std::embed::bytes('../../web/dist/assets/index-CeJcygSj.css.gz'), '"ec5a75b65189acd7"');
+        if ($path == 'assets/index-BSKdxaN5.css') {
+            return Asset('assets/index-BSKdxaN5.css', 'text/css; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-BSKdxaN5.css'), std::embed::bytes('../../web/dist/assets/index-BSKdxaN5.css.gz'), '"a9f0a9bc9cd74442"');
         }
-        if ($path == 'assets/index-DbfMPLcK.js') {
-            return Asset('assets/index-DbfMPLcK.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-DbfMPLcK.js'), std::embed::bytes('../../web/dist/assets/index-DbfMPLcK.js.gz'), '"5be686848e68ce3b"');
+        if ($path == 'assets/index-gjy6k7-K.js') {
+            return Asset('assets/index-gjy6k7-K.js', 'text/javascript; charset=utf-8', std::embed::bytes('../../web/dist/assets/index-gjy6k7-K.js'), std::embed::bytes('../../web/dist/assets/index-gjy6k7-K.js.gz'), '"78c13974d09a534e"');
         }
         if ($path == 'favicon.svg') {
             return Asset('favicon.svg', 'image/svg+xml', std::embed::bytes('../../web/dist/favicon.svg'), std::embed::bytes('../../web/dist/favicon.svg.gz'), '"fe2e914d78c90534"');
         }
         if ($path == 'index.html') {
-            return Asset('index.html', 'text/html; charset=utf-8', std::embed::bytes('../../web/dist/index.html'), '', '"2d9e6293c7c59f57"');
+            return Asset('index.html', 'text/html; charset=utf-8', std::embed::bytes('../../web/dist/index.html'), '', '"f9d4cb5ac7de47b2"');
         }
         return null;
     }

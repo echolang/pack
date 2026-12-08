@@ -24,7 +24,7 @@ public class Download : nexus::Action
         }
         string $name = string($rest->sub(0, $slash));
         string $version = string($rest->sub($slash + 1, $rest->size() - $slash - 1));
-        string? $found = try $payload->get<PackageService>()->download($name, $version);
+        string? $found = try $payload->get<PackageService>()->download($name, $version, $payload->request->header('User-Agent') ?? '');
         string $url = guard $found else {
             return .error(.notFound("{$name} {$version}"));
         };

@@ -1,0 +1,141 @@
+namespace Pack::Tasks;
+
+use Pack::DB::Model::DownloadRepository;
+use Pack::Services::{DownloadBuffer, DownloadSink, Tally};
+
+/**
+ * Every minute, on every process: writes what this process's DownloadBuffer counted. A batch the
+ * database refuses goes back into the buffer for the next minute.
+ */
+public struct FlushDownloads : nexus::work::Task
+{
+    public function handle(nexus::Payload& $payload) : status<nexus::work::Failure>
+    {
+        flush($payload);
+        return .ok;
+    }
+
+    public const function tries() : int64
+    {
+        return 1;
+    }
+}
+
+/**
+ * Hands what the buffer counted to the sink; what the sink can't write is kept for the next try.
+ */
+public function flush(nexus::Payload& $payload) : void
+{
+    DownloadBuffer $buffer = $payload->get<DownloadBuffer>();
+    array<Tally> $batch = $buffer->drain();
+    if ($batch->count() == 0) {
+        return;
+    }
+    status<carbon::Error> $went = $payload->get<DownloadSink>()->record($batch);
+    if ($went->failed()) {
+        $buffer->restore($batch);
+        $payload->log->warn('downloads kept for the next flush', ['error' => "{$went->failure()}", 'rows' => $batch->count() as int64]);
+    }
+}
+
+/**
+ * Every hour, on one server: the numbers the lists show that are not counted as they happen. Each
+ * package's downloads over the last 30 days and its sparkline of twelve weeks (as Sparks::weekly
+ * sums them), and how many packages require it from their latest version. Everything here can be
+ * worked out again from the daily counts at any time.
+ */
+public struct RollupDownloads : nexus::work::Task
+{
+    public function handle(nexus::Payload& $payload) : status<nexus::work::Failure>
+    {
+        carbon::Connection $c = $payload->get<DownloadRepository>()->connection();
+        foreach (rollup() as const &$sql) {
+            result<carbon::Written, carbon::Error> $ran = $c->run($sql);
+            if ($ran->failed()) {
+                return .error(.retry("rollup: {$ran->failure()}"));
+            }
+        }
+        return .ok;
+    }
+
+    public const function exclusive() : nexus::work::Exclusive
+    {
+        return .running('rollup-downloads');
+    }
+}
+
+/**
+ * The statements of a rollup, in order.
+ */
+public function rollup() : array<string>
+{
+    string $zeros = '[0,0,0,0,0,0,0,0,0,0,0,0]';
+    array<string> $out = [];
+    // a package registered without a stats row, which should not happen, gets one
+    $out[] = 'INSERT INTO package_stats (package_id) SELECT p.id FROM packages p WHERE NOT EXISTS (SELECT 1 FROM package_stats s WHERE s.package_id = p.id)';
+    // packages with downloads in the last twelve weeks
+    $out[] = "UPDATE package_stats s SET recent = r.recent, spark = r.spark, rolled_at = CURRENT_TIMESTAMP
+        FROM (
+            SELECT a.package_id, a.recent,
+                (SELECT '[' || string_agg(CAST(COALESCE(w.n, 0) AS text), ',' ORDER BY g.slot) || ']'
+                   FROM generate_series(0, 11) AS g(slot)
+                   LEFT JOIN (
+                       SELECT 11 - (CURRENT_DATE - d.day) / 7 AS slot, SUM(d.count) AS n
+                         FROM package_downloads d
+                        WHERE d.package_id = a.package_id AND d.day > CURRENT_DATE - 84 AND d.day <= CURRENT_DATE
+                        GROUP BY 1
+                   ) w ON w.slot = g.slot) AS spark
+            FROM (
+                SELECT package_id, COALESCE(SUM(count) FILTER (WHERE day > CURRENT_DATE - 30), 0) AS recent
+                  FROM package_downloads
+                 WHERE day > CURRENT_DATE - 84 AND day <= CURRENT_DATE
+                 GROUP BY package_id
+            ) a
+        ) r
+        WHERE s.package_id = r.package_id";
+    // and the ones that went quiet
+    $out[] = "UPDATE package_stats SET recent = 0, spark = '{$zeros}', rolled_at = CURRENT_TIMESTAMP
+        WHERE (recent <> 0 OR spark <> '{$zeros}')
+          AND package_id NOT IN (SELECT DISTINCT package_id FROM package_downloads WHERE day > CURRENT_DATE - 84)";
+    // distinct packages whose latest stable version requires each package by its name, from a
+    // repository or from git: today most requirements name their git source
+    $out[] = "WITH used AS (
+            SELECT d.name, COUNT(DISTINCT v.package_id) AS n
+              FROM packages dp
+              JOIN versions v ON v.package_id = dp.id AND v.version = dp.latest
+              JOIN dependencies d ON d.version_id = v.id AND d.kind = 'requires'
+             GROUP BY d.name
+        )
+        UPDATE package_stats s SET dependents = COALESCE(u.n, 0)
+          FROM packages p LEFT JOIN used u ON u.name = p.name
+         WHERE s.package_id = p.id AND s.dependents <> COALESCE(u.n, 0)";
+    return $out;
+}
+
+/**
+ * Every night, on one server: folds per-version counts older than `FoldDownloads::DAYS` into
+ * months. Package, facet and registry counts are kept as they are.
+ */
+public struct FoldDownloads : nexus::work::Task
+{
+    public const int64 DAYS = 400;
+
+    public function handle(nexus::Payload& $payload) : status<nexus::work::Failure>
+    {
+        carbon::Connection $c = $payload->get<DownloadRepository>()->connection();
+        int64 $days = FoldDownloads::DAYS;
+        status<carbon::Error> $went = $c->transaction(function() : status<carbon::Error> {
+            try $c->run("INSERT INTO version_downloads_monthly (version_id, month, count)
+                SELECT version_id, CAST(date_trunc('month', day) AS date), SUM(count)
+                  FROM downloads WHERE day < CURRENT_DATE - {$days}
+                 GROUP BY 1, 2
+                ON CONFLICT (version_id, month) DO UPDATE SET count = version_downloads_monthly.count + EXCLUDED.count");
+            try $c->run("DELETE FROM downloads WHERE day < CURRENT_DATE - {$days}");
+            return .ok;
+        });
+        if ($went->failed()) {
+            return .error(.retry("folding downloads: {$went->failure()}"));
+        }
+        return .ok;
+    }
+}

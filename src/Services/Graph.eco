@@ -1,0 +1,44 @@
+namespace Pack::Services;
+
+use Pack::Support::{Dependencies, Dependency};
+
+/**
+ * Keeps the `dependencies` rows of a version in step with its `requires` and `tools` JSON.
+ */
+public struct Graph
+{
+    /**
+     * Replaces what the version `$versionId` is listed as requiring.
+     */
+    public static function write(carbon::Connection $c, int64 $versionId, const string& $requires, const string& $tools) : status<carbon::Error>
+    {
+        hydrahon::Table $t = hydrahon::Table(name: 'dependencies');
+        hydrahon::Term<int64> $vid = $t->column<int64>('version_id');
+        hydrahon::Term<string> $kind = $t->column<string>('kind');
+        hydrahon::Term<string> $tool = $t->column<string>('tool');
+        hydrahon::Term<string> $name = $t->column<string>('name');
+        hydrahon::Term<string> $version = $t->column<string>('version');
+        hydrahon::Term<string> $source = $t->column<string>('source');
+        hydrahon::Delete $gone = hydrahon::Delete(from: $t);
+        $gone->where($vid == $versionId);
+        try $c->exec($gone);
+        array<Dependency> $all = Dependencies::of($requires, $tools);
+        if ($all->count() == 0) {
+            return .ok;
+        }
+        hydrahon::Insert $q = hydrahon::Insert(into: $t);
+        foreach ($all as const &$d) {
+            hydrahon::Values $row = hydrahon::Values();
+            $row[$vid] = $versionId;
+            $row[$kind] = $d->kind;
+            $row[$tool] = $d->tool;
+            $row[$name] = $d->name;
+            $row[$version] = $d->version;
+            $row[$source] = $d->source;
+            $q->row(mv $row);
+        }
+        $q->conflict([$vid, $kind, $tool, $name])->ignore();
+        try $c->exec($q);
+        return .ok;
+    }
+}

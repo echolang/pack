@@ -1,8 +1,8 @@
 namespace Pack::Services;
 
 use Pack::Config::PackConfig;
-use Pack::Support::Semver;
-use Pack::DB::Model::{DownloadTable, Package, PackageRepository, PackageTable, Version, VersionRepository, VersionTable};
+use Pack::Support::{Agent, Semver};
+use Pack::DB::Model::{Package, PackageDocument, PackageDocumentRepository, PackageDocumentTable, PackageRepository, PackageTable, Version, VersionRepository, VersionTable};
 
 /**
  * The repository protocol's side of pack: package metadata as epm reads it, and the counting
@@ -12,12 +12,16 @@ public class PackageService
 {
     private PackageRepository $packages;
     private VersionRepository $versions;
+    private PackageDocumentRepository $documents;
+    private DownloadBuffer $buffer;
     private PackConfig $config;
 
-    public constructor(PackageRepository $packages, VersionRepository $versions, PackConfig $config)
+    public constructor(PackageRepository $packages, VersionRepository $versions, PackageDocumentRepository $documents, DownloadBuffer $buffer, PackConfig $config)
     {
         $this->packages = $packages;
         $this->versions = $versions;
+        $this->documents = $documents;
+        $this->buffer = $buffer;
         $this->config = $config;
     }
 
@@ -53,15 +57,55 @@ public class PackageService
     }
 
     /**
-     * The package's metadata as the protocol has it, `/p/{name}.json`; null when pack does not
-     * know the name.
+     * The package's `/p/{name}.json` as stored, written first when there is none yet or it was
+     * written under another PACK_URL; null when pack does not know the name.
      */
-    public function metadata(const string& $name) : result<json::Value?, nexus::Problem>
+    public function document(const string& $name) : result<PackageDocument?, nexus::Problem>
     {
-        Package? $found = try $this->named($name);
-        Package $p = guard $found else {
+        PackageDocument? $found = try $this->documents->find()->where(PackageDocumentTable::$name == str::lower($name))->readonly()->first();
+        if ($found != null) {
+            PackageDocument $d = guard $found;
+            if ($d->base == $this->config->url) {
+                return .ok($d);
+            }
+        }
+        Package? $p = try $this->named($name);
+        Package $pkg = guard $p else {
             return .ok(null);
         };
+        PackageDocument $made = try $this->write($pkg);
+        return .ok($made);
+    }
+
+    /**
+     * Writes the package's document again from what pack stores: after anything that changes it
+     * (an import, a yank, an abandon).
+     */
+    public function write(const Package& $p) : result<PackageDocument, nexus::Problem>
+    {
+        json::Value $doc = try $this->metadata($p);
+        string $body = json::dump($doc);
+        PackageDocument $d = PackageDocument($name: $p->name, $base: $this->config->url, $body: $body, $etag: etag($body));
+        $d->packageId = $p->id;
+        hydrahon::Values $row = hydrahon::Values();
+        $row[PackageDocumentTable::$packageId] = $d->packageId;
+        $row[PackageDocumentTable::$name] = $d->name;
+        $row[PackageDocumentTable::$base] = $d->base;
+        $row[PackageDocumentTable::$body] = $d->body;
+        $row[PackageDocumentTable::$etag] = $d->etag;
+        hydrahon::Insert $q = hydrahon::Insert(into: PackageDocumentTable());
+        $q->row(mv $row);
+        // two first reads may write it at once
+        $q->conflict([PackageDocumentTable::$packageId])->update(inserted: [PackageDocumentTable::$name, PackageDocumentTable::$base, PackageDocumentTable::$body, PackageDocumentTable::$etag]);
+        try $this->documents->connection()->exec($q);
+        return .ok($d);
+    }
+
+    /**
+     * The package's metadata as the protocol has it.
+     */
+    public function metadata(const Package& $p) : result<json::Value, nexus::Problem>
+    {
         array<Version> $all = try $this->versions($p);
         json::Value $o = json::object();
         $o['name'] = json::str($p->name);
@@ -117,31 +161,44 @@ public class PackageService
     }
 
     /**
-     * Counts a download of `$name` at `$version` and answers where the archive is; null when pack
-     * has no such version. A yanked version still downloads: a lock file may name it.
+     * Counts a download of `$name` at `$version` by the client `$agent` (its User-Agent) and
+     * answers where the archive is; null when pack has no such version. A yanked version still
+     * downloads: a lock file may name it. The count waits in the DownloadBuffer, so a download
+     * of a version asked for before reads nothing from the database and writes nothing to it.
      */
-    public function download(const string& $name, const string& $version) : result<string?, nexus::Problem>
+    public function download(const string& $name, const string& $version, const string& $agent) : result<string?, nexus::Problem>
     {
-        Package? $found = try $this->named($name);
-        Package $p = guard $found else {
-            return .ok(null);
-        };
-        Version? $v = try $this->versions->find()->where(VersionTable::$packageId == $p->id && VersionTable::$version == $version)->first();
-        Version $hit = guard $v else {
-            return .ok(null);
-        };
-        hydrahon::Values $row = hydrahon::Values();
-        $row[DownloadTable::$packageId] = $p->id;
-        $row[DownloadTable::$versionId] = $hit->id;
-        $row[DownloadTable::$day] = hydrahon::raw<hydrahon::Date>('CURRENT_DATE', []);
-        $row[DownloadTable::$count] = 1 as int64;
-        hydrahon::Insert $q = hydrahon::Insert(into: DownloadTable());
-        $q->row(mv $row);
-        hydrahon::Values $bump = hydrahon::Values();
-        $bump[DownloadTable::$count] = DownloadTable::$count + (1 as int64);
-        $q->conflict([DownloadTable::$versionId, DownloadTable::$day])->update(mv $bump);
-        try $this->packages->connection()->exec($q);
-        try $this->packages->find()->where(PackageTable::$id == $p->id)->update([PackageTable::$downloads => PackageTable::$downloads + (1 as int64)]);
-        return .ok($hit->codeloadUrl);
+        string $lower = str::lower($name);
+        Target? $known = $this->buffer->target($lower, $version);
+        Target $t = Target($packageId: 0, $versionId: 0, $url: '');
+        if ($known != null) {
+            Target $hit = guard $known;
+            $t = $hit;
+        } else {
+            Package? $found = try $this->named($lower);
+            Package $p = guard $found else {
+                return .ok(null);
+            };
+            Version? $v = try $this->versions->find()->where(VersionTable::$packageId == $p->id && VersionTable::$version == $version)->readonly()->first();
+            Version $hit = guard $v else {
+                return .ok(null);
+            };
+            $t = Target($packageId: $p->id, $versionId: $hit->id, $url: $hit->codeloadUrl);
+            $this->buffer->remember($lower, $version, $t);
+        }
+        $this->buffer->add($t, Agent::parse($agent));
+        return .ok($t->url);
     }
+}
+
+/**
+ * The quoted ETag of a body: the first half of its SHA-256.
+ */
+public function etag(const string& $body) : string
+{
+    string $digest = crypto::hex(crypto::sha256($body));
+    string $out = '"';
+    $out->append($digest->sub(0, 32));
+    $out->append('"');
+    return $out;
 }

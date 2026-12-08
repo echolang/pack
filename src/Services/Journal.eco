@@ -1,0 +1,36 @@
+namespace Pack::Services;
+
+use Pack::DB::Model::{PackageEvent, PackageEventRepository};
+
+/**
+ * Who did what to a package, and how (`web`, `token`, `ci` or `import`).
+ */
+public struct Actor
+{
+    public int64? $id;
+    public string $via;
+}
+
+/**
+ * Writes the package events: what happened to a package, kept for good.
+ */
+public class Journal
+{
+    private PackageEventRepository $events;
+
+    public constructor(PackageEventRepository $events)
+    {
+        $this->events = $events;
+    }
+
+    public function add(int64 $packageId, const string& $kind, const Actor& $by, json::Value $data = json::object(), int64? $versionId = null) : status<nexus::Problem>
+    {
+        PackageEvent $e = PackageEvent($kind: $kind, $via: $by->via);
+        $e->packageId = $packageId;
+        $e->versionId = $versionId;
+        $e->actorId = $by->id;
+        $e->data = json::dump($data);
+        try $this->events->create($e);
+        return .ok;
+    }
+}

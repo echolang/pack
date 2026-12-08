@@ -1,0 +1,108 @@
+/**
+ * What a download's User-Agent is counted as, how the buffer keeps counts until a flush, and the
+ * requirements read out of a version's JSON.
+ */
+
+use ecotest::expect;
+use Pack::Support::{Agent, Dependencies, Dependency};
+use Pack::Services::{DownloadBuffer, Tally, Target};
+
+#[group: "unit"]
+test epm_says_its_compiler_and_platform
+{
+    Agent $a = Agent::parse('epm/0.5.0 echoc/1.4.2 (darwin; arm64)');
+    expect($a->echoc)->is('1.4.2');
+    expect($a->platform)->is('darwin-arm64');
+    expect(Agent::minor($a->echoc))->is('1.4');
+}
+
+#[group: "unit"]
+test the_ci_marker_and_other_spellings_count_the_same
+{
+    Agent $a = Agent::parse('epm/0.5.0 echoc/0.18.0-beta.1 (Linux; aarch64; ci)');
+    expect($a->echoc)->is('0.18.0');
+    expect($a->platform)->is('linux-arm64');
+    Agent $b = Agent::parse('epm/0.5.0 echoc/1.04.0+abc (windows; amd64)');
+    expect($b->echoc)->is('1.4.0');
+    expect($b->platform)->is('windows-x86_64');
+}
+
+#[group: "unit"]
+test anything_else_is_unknown
+{
+    Agent $old = Agent::parse('epm/0.4.0');
+    expect($old->echoc)->is('unknown');
+    expect($old->platform)->is('unknown');
+    expect(Agent::minor($old->echoc))->is('unknown');
+    Agent $curl = Agent::parse('curl/8.4.0');
+    expect($curl->echoc)->is('unknown');
+    Agent $browser = Agent::parse('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+    expect($browser->platform)->is('other-other');
+}
+
+#[group: "unit"]
+test made_up_values_are_not_kept_by_name
+{
+    expect(Agent::parse('epm/1 echoc/12345.1.1 (x; y)')->echoc)->is('unknown');
+    expect(Agent::parse('epm/1 echoc/1.x.1 (x; y)')->echoc)->is('unknown');
+    expect(Agent::parse('epm/1 echoc/1.2 (x; y)')->echoc)->is('unknown');
+    expect(Agent::parse('epm/1 echoc/1.2.3 (solaris; sparc)')->platform)->is('other-other');
+}
+
+#[group: "unit"]
+test the_buffer_sums_counts_until_it_is_drained
+{
+    DownloadBuffer $b = DownloadBuffer();
+    Target $t = Target($packageId: 7, $versionId: 70, $url: 'https://codeload.github.com/a/b/tar.gz/x');
+    Agent $a = Agent::parse('epm/0.5.0 echoc/1.4.2 (darwin; arm64)');
+    $b->add($t, $a);
+    $b->add($t, $a);
+    $b->add($t, Agent::parse('curl/8'));
+    array<Tally> $taken = $b->drain();
+    expect($taken->count() as int64)->is(2);
+    int64 $total = 0;
+    foreach ($taken as const &$one) {
+        expect($one->packageId)->is(7);
+        expect($one->versionId)->is(70);
+        $total = $total + $one->count;
+    }
+    expect($total)->is(3);
+    expect($b->drain()->count() as int64)->is(0);
+    // a flush that failed gives them back
+    $b->restore($taken);
+    expect($b->drain()->count() as int64)->is(2);
+}
+
+#[group: "unit"]
+test the_buffer_remembers_where_a_version_leads
+{
+    DownloadBuffer $b = DownloadBuffer();
+    expect($b->target('a/b', '1.0.0') == null)->yes();
+    $b->remember('a/b', '1.0.0', Target($packageId: 1, $versionId: 2, $url: 'u'));
+    Target $t = guard $b->target('a/b', '1.0.0');
+    expect($t->versionId)->is(2);
+    expect($b->target('a/b', '1.0.1') == null)->yes();
+}
+
+#[group: "unit"]
+test requirements_are_read_from_requires_and_tools
+{
+    string $requires = '[{"name":"Echopack/Container","version":"^0.1.0","source":null},{"name":"echolang/libjson","version":"^0.3","source":{"kind":"git","url":"https://github.com/echolang/libjson"}},{"name":"echopack/container","version":"^0.1.0","source":null}]';
+    string $tools = '[{"name":"cal","requires":[{"name":"echolang/libcommand","version":"^0.1","source":null}]}]';
+    array<Dependency> $all = Dependencies::of($requires, $tools);
+    expect($all->count() as int64)->is(3);
+    expect($all[0]->name)->is('echopack/container');
+    expect($all[0]->kind)->is('requires');
+    expect($all[0]->source)->is('');
+    expect($all[1]->source)->is('git');
+    expect($all[2]->kind)->is('tool');
+    expect($all[2]->tool)->is('cal');
+    expect($all[2]->name)->is('echolang/libcommand');
+}
+
+#[group: "unit"]
+test broken_requirement_json_is_skipped
+{
+    expect(Dependencies::of('not json', 'null')->count() as int64)->is(0);
+    expect(Dependencies::of('[{"version":"^1"}]', '[{"name":"x"}]')->count() as int64)->is(0);
+}

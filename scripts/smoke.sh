@@ -29,9 +29,12 @@ export PACK_URL=http://127.0.0.1:$PORT NEXUS_LISTEN=127.0.0.1:$PORT
 echoc build >/dev/null
 ./ecobuild/pack migrate >/dev/null
 ./ecobuild/pack import --repository https://github.com/echopack/calendar | tail -1
-./ecobuild/pack serve >/dev/null 2>&1 &
-SERVER=$!
-for _ in $(seq 1 30); do curl -fs "localhost:$PORT/api/health" >/dev/null && break; sleep 0.5; done
+serve() {
+    ./ecobuild/pack serve >/dev/null 2>&1 &
+    SERVER=$!
+    for _ in $(seq 1 30); do curl -fs "localhost:$PORT/api/health" >/dev/null && break; sleep 0.5; done
+}
+serve
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 curl -fs "localhost:$PORT/epm.json" | grep -q '"protocol":1' || fail 'epm.json'
@@ -42,6 +45,10 @@ grep -q f4cceef46e395e35d00e90a453dd244cc75529f2daff5643381751725ae81d18 <<<"$me
 loc=$(curl -s -o /dev/null -w '%{redirect_url}' "localhost:$PORT/dl/echopack/calendar/0.1.2")
 [[ "$loc" == https://codeload.github.com/echopack/calendar/tar.gz/* ]] || fail "download redirects to $loc"
 curl -fs "localhost:$PORT/search.json?q=calendar" | grep -q '"name":"echopack/calendar"' || fail 'search.json'
+# downloads wait in the server until a flush, once a minute or when it stops: stop it and start again
+kill -TERM "$SERVER"
+wait "$SERVER" || true
+serve
 
 # the API: nothing without a session, everything signed with one
 base="http://127.0.0.1:$PORT"
@@ -57,12 +64,13 @@ total=$(as "$sess" GET '/api/v1/stats/echopack/calendar?days=1' '' | sed 's/.*"t
 tools='"tools":[{"name":"ecotest","requires":[{"name":"echolang/libcommand"'
 ./ecobuild/pack import --repository https://github.com/echolang/ecotest | tail -1
 curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'ecotest lists no tools'
-docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' >/dev/null
+# the documents are stored: clear them with the tools, as if they were written before pack read tools
+docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' -c 'delete from package_documents' >/dev/null
 curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" && fail 'tools survived being cleared'
 ./ecobuild/pack reread --package echolang/ecotest >/dev/null
 curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'reread brought no tools back'
 # and so does reading the tags again, as a sync or a publish does
-docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' >/dev/null
+docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' -c 'delete from package_documents' >/dev/null
 ./ecobuild/pack import --repository https://github.com/echolang/ecotest | grep -q 'requires and tools read again' || fail 'an import did not read the tools again'
 curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'an import brought no tools back'
 echo "smoke: ok"

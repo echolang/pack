@@ -226,7 +226,7 @@ public struct ListPackagesDispatch
         $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
             return Pack::Actions::Api::ListPackagesDispatch::call($payload, $args);
         };
-        return nexus::mcp::Offer('Pack::Actions::Api::ListPackages', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":1000}},"additionalProperties":false}'), Pack::Actions::Api::ListPackagesDispatch::about(), mv $call);
+        return nexus::mcp::Offer('Pack::Actions::Api::ListPackages', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"additionalProperties":false}'), Pack::Actions::Api::ListPackagesDispatch::about(), mv $call);
     }
 
     /**
@@ -403,8 +403,13 @@ public struct MineDispatch
      */
     internal static function dispatch(nexus::Payload& $payload) : nexus::Response
     {
+        $fieldsQ = nexus::Fields(pairs: $payload->request->query);
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $fieldsQ) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
         $action = $payload->get<Pack::Actions::Api::Mine>();
-        $result = $action->handle($payload);
+        $result = $action->handle($payload, mv $argQ);
         return nexus::Reply::of($payload, $result);
     }
 
@@ -413,7 +418,7 @@ public struct MineDispatch
      */
     public static function about() : string
     {
-        return '`GET /api/v1/mine`: the packages the caller registered or whose vendor they claimed.';
+        return '`GET /api/v1/mine?page=`: a page of the packages the caller registered or whose vendor they claimed.';
     }
 
     /**
@@ -424,7 +429,7 @@ public struct MineDispatch
         $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
             return Pack::Actions::Api::MineDispatch::call($payload, $args);
         };
-        $offer = nexus::mcp::Offer('Pack::Actions::Api::Mine', nexus::mcp::Schema::of('{"type":"object","properties":{},"additionalProperties":false}'), Pack::Actions::Api::MineDispatch::about(), mv $call);
+        $offer = nexus::mcp::Offer('Pack::Actions::Api::Mine', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"additionalProperties":false}'), Pack::Actions::Api::MineDispatch::about(), mv $call);
         $offer->through = [nexus::MiddlewareRef::of<Pack::Middleware::RequireUser>('Pack::Middleware::RequireUser')];
         return $offer;
     }
@@ -435,8 +440,12 @@ public struct MineDispatch
      */
     public static function call(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response
     {
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $args) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
         $target = $payload->get<Pack::Actions::Api::Mine>();
-        $result = $target->handle($payload);
+        $result = $target->handle($payload, mv $argQ);
         return nexus::Reply::of($payload, $result);
     }
 }
@@ -879,7 +888,7 @@ public struct SearchDispatch
         $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
             return Pack::Actions::Api::SearchDispatch::call($payload, $args);
         };
-        return nexus::mcp::Offer('Pack::Actions::Api::Search', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":1000}},"additionalProperties":false}'), Pack::Actions::Api::SearchDispatch::about(), mv $call);
+        return nexus::mcp::Offer('Pack::Actions::Api::Search', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"additionalProperties":false}'), Pack::Actions::Api::SearchDispatch::about(), mv $call);
     }
 
     /**
@@ -1022,8 +1031,13 @@ public struct ShowVendorDispatch
         $argName = guard nexus::Param::string($payload, 'name') else ($p) {
             return nexus::Reply::problem($payload, $p);
         };
+        $fieldsQ = nexus::Fields(pairs: $payload->request->query);
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $fieldsQ) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
         $action = $payload->get<Pack::Actions::Api::ShowVendor>();
-        $result = $action->handle($payload, $argName);
+        $result = $action->handle($payload, $argName, mv $argQ);
         return nexus::Reply::of($payload, $result);
     }
 
@@ -1032,7 +1046,7 @@ public struct ShowVendorDispatch
      */
     public static function about() : string
     {
-        return '`GET /api/v1/vendors/{name}`: a vendor and its packages.';
+        return '`GET /api/v1/vendors/{name}?page=`: a vendor and a page of its packages.';
     }
 
     /**
@@ -1043,7 +1057,7 @@ public struct ShowVendorDispatch
         $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
             return Pack::Actions::Api::ShowVendorDispatch::call($payload, $args);
         };
-        return nexus::mcp::Offer('Pack::Actions::Api::ShowVendor', nexus::mcp::Schema::of('{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}'), Pack::Actions::Api::ShowVendorDispatch::about(), mv $call);
+        return nexus::mcp::Offer('Pack::Actions::Api::ShowVendor', nexus::mcp::Schema::of('{"type":"object","properties":{"name":{"type":"string"},"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"required":["name"],"additionalProperties":false}'), Pack::Actions::Api::ShowVendorDispatch::about(), mv $call);
     }
 
     /**
@@ -1057,8 +1071,12 @@ public struct ShowVendorDispatch
             return nexus::Reply::problem($payload, $p);
         };
         $okAName = guard $vAName;
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $args) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
         $target = $payload->get<Pack::Actions::Api::ShowVendor>();
-        $result = $target->handle($payload, $okAName);
+        $result = $target->handle($payload, $okAName, mv $argQ);
         return nexus::Reply::of($payload, $result);
     }
 }
@@ -1548,7 +1566,7 @@ public struct MetadataDispatch
      */
     public static function about() : string
     {
-        return '`GET /p/{name}.json`: a package\'s versions, requirements and hashes, as epm reads them. A 404 tells epm to ask the next repository.';
+        return '`GET /p/{name}.json`: a package\'s versions, requirements and hashes, as epm reads them, served as stored. A 404 tells epm to ask the next repository.';
     }
 
     /**
@@ -1616,7 +1634,7 @@ public struct SearchDispatch
         $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
             return Pack::Actions::Repository::SearchDispatch::call($payload, $args);
         };
-        return nexus::mcp::Offer('Pack::Actions::Repository::Search', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":1000}},"additionalProperties":false}'), Pack::Actions::Repository::SearchDispatch::about(), mv $call);
+        return nexus::mcp::Offer('Pack::Actions::Repository::Search', nexus::mcp::Schema::of('{"type":"object","properties":{"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"additionalProperties":false}'), Pack::Actions::Repository::SearchDispatch::about(), mv $call);
     }
 
     /**
@@ -2333,7 +2351,7 @@ public struct ListingDecoder
         if ($rPage != null) {
             int64 $xPage = guard $rPage;
             $v->min($xPage as int64, 1 as int64);
-            $v->max($xPage as int64, 1000 as int64);
+            $v->max($xPage as int64, 50 as int64);
             $okPage = $xPage;
         }
         if ($v->count() != $before) {
@@ -2427,6 +2445,81 @@ public struct OpenSessionDecoder
 
 
 namespace Pack::Tasks;
+
+/**
+ * Stores Pack::Tasks::FlushDownloads as JSON text and reads it back, for a distributed queue.
+ */
+internal struct FlushDownloadsTaskCodec
+{
+    /**
+     * The task data as JSON text.
+     */
+    public static function encode(const Pack::Tasks::FlushDownloads& $task) : string
+    {
+        $p = nexus::work::TaskData();
+        return $p->text();
+    }
+
+    /**
+     * The task from its JSON text, or every field that does not read.
+     */
+    public static function decode(const string& $text) : result<Pack::Tasks::FlushDownloads, nexus::work::DataError>
+    {
+        $p = try nexus::work::TaskData::parse($text);
+        try $p->done();
+        return .ok(Pack::Tasks::FlushDownloads());
+    }
+}
+
+/**
+ * Stores Pack::Tasks::RollupDownloads as JSON text and reads it back, for a distributed queue.
+ */
+internal struct RollupDownloadsTaskCodec
+{
+    /**
+     * The task data as JSON text.
+     */
+    public static function encode(const Pack::Tasks::RollupDownloads& $task) : string
+    {
+        $p = nexus::work::TaskData();
+        return $p->text();
+    }
+
+    /**
+     * The task from its JSON text, or every field that does not read.
+     */
+    public static function decode(const string& $text) : result<Pack::Tasks::RollupDownloads, nexus::work::DataError>
+    {
+        $p = try nexus::work::TaskData::parse($text);
+        try $p->done();
+        return .ok(Pack::Tasks::RollupDownloads());
+    }
+}
+
+/**
+ * Stores Pack::Tasks::FoldDownloads as JSON text and reads it back, for a distributed queue.
+ */
+internal struct FoldDownloadsTaskCodec
+{
+    /**
+     * The task data as JSON text.
+     */
+    public static function encode(const Pack::Tasks::FoldDownloads& $task) : string
+    {
+        $p = nexus::work::TaskData();
+        return $p->text();
+    }
+
+    /**
+     * The task from its JSON text, or every field that does not read.
+     */
+    public static function decode(const string& $text) : result<Pack::Tasks::FoldDownloads, nexus::work::DataError>
+    {
+        $p = try nexus::work::TaskData::parse($text);
+        try $p->done();
+        return .ok(Pack::Tasks::FoldDownloads());
+    }
+}
 
 /**
  * Stores Pack::Tasks::ImportRepo as JSON text and reads it back, for a distributed queue.
@@ -2617,18 +2710,27 @@ public function generated(nexus::Generated $g) : void
     $g->name<Pack::Config::PackConfig>('Pack::Config::PackConfig');
     $g->name<Pack::DB::Migration::AddVersionTools>('Pack::DB::Migration::AddVersionTools');
     $g->name<Pack::DB::Migration::CreateApiTokens>('Pack::DB::Migration::CreateApiTokens');
+    $g->name<Pack::DB::Migration::CreateDependencies>('Pack::DB::Migration::CreateDependencies');
+    $g->name<Pack::DB::Migration::CreateDownloadRollups>('Pack::DB::Migration::CreateDownloadRollups');
     $g->name<Pack::DB::Migration::CreateDownloads>('Pack::DB::Migration::CreateDownloads');
     $g->name<Pack::DB::Migration::CreateHandoffs>('Pack::DB::Migration::CreateHandoffs');
     $g->name<Pack::DB::Migration::CreateImportRuns>('Pack::DB::Migration::CreateImportRuns');
+    $g->name<Pack::DB::Migration::CreatePackageDocuments>('Pack::DB::Migration::CreatePackageDocuments');
+    $g->name<Pack::DB::Migration::CreatePackageEvents>('Pack::DB::Migration::CreatePackageEvents');
+    $g->name<Pack::DB::Migration::CreatePackageStats>('Pack::DB::Migration::CreatePackageStats');
     $g->name<Pack::DB::Migration::CreatePackages>('Pack::DB::Migration::CreatePackages');
     $g->name<Pack::DB::Migration::CreateUsers>('Pack::DB::Migration::CreateUsers');
     $g->name<Pack::DB::Migration::CreateVendors>('Pack::DB::Migration::CreateVendors');
     $g->name<Pack::DB::Migration::CreateVersions>('Pack::DB::Migration::CreateVersions');
+    $g->name<Pack::DB::Migration::TuneIndexes>('Pack::DB::Migration::TuneIndexes');
     $g->name<Pack::DB::Model::ApiToken>('Pack::DB::Model::ApiToken');
     $g->name<Pack::DB::Model::Download>('Pack::DB::Model::Download');
     $g->name<Pack::DB::Model::Handoff>('Pack::DB::Model::Handoff');
     $g->name<Pack::DB::Model::ImportRun>('Pack::DB::Model::ImportRun');
     $g->name<Pack::DB::Model::Package>('Pack::DB::Model::Package');
+    $g->name<Pack::DB::Model::PackageDocument>('Pack::DB::Model::PackageDocument');
+    $g->name<Pack::DB::Model::PackageEvent>('Pack::DB::Model::PackageEvent');
+    $g->name<Pack::DB::Model::PackageStat>('Pack::DB::Model::PackageStat');
     $g->name<Pack::DB::Model::User>('Pack::DB::Model::User');
     $g->name<Pack::DB::Model::Vendor>('Pack::DB::Model::Vendor');
     $g->name<Pack::DB::Model::Version>('Pack::DB::Model::Version');
@@ -2654,20 +2756,35 @@ public function generated(nexus::Generated $g) : void
     $g->name<Pack::Queues::JobLane>('Pack::Queues::JobLane');
     $g->name<Pack::Services::AccessService>('Pack::Services::AccessService');
     $g->name<Pack::Services::AuthService>('Pack::Services::AuthService');
+    $g->name<Pack::Services::Target>('Pack::Services::Target');
+    $g->name<Pack::Services::Tally>('Pack::Services::Tally');
+    $g->name<Pack::Services::DownloadBuffer>('Pack::Services::DownloadBuffer');
+    $g->name<Pack::Services::DownloadSink>('Pack::Services::DownloadSink');
+    $g->name<Pack::Services::Graph>('Pack::Services::Graph');
     $g->name<Pack::Services::RepoRef>('Pack::Services::RepoRef');
     $g->name<Pack::Services::Registration>('Pack::Services::Registration');
     $g->name<Pack::Services::Tagged>('Pack::Services::Tagged');
     $g->name<Pack::Services::Imported>('Pack::Services::Imported');
     $g->name<Pack::Services::ImportService>('Pack::Services::ImportService');
+    $g->name<Pack::Services::Actor>('Pack::Services::Actor');
+    $g->name<Pack::Services::Journal>('Pack::Services::Journal');
     $g->name<Pack::Services::Keys>('Pack::Services::Keys');
+    $g->name<Pack::Services::Kept>('Pack::Services::Kept');
+    $g->name<Pack::Services::Memo>('Pack::Services::Memo');
     $g->name<Pack::Services::PackageService>('Pack::Services::PackageService');
     $g->name<Pack::Services::RegistryService>('Pack::Services::RegistryService');
     $g->name<Pack::Services::TokenService>('Pack::Services::TokenService');
     $g->name<Pack::Services::Views>('Pack::Services::Views');
+    $g->name<Pack::Support::Agent>('Pack::Support::Agent');
+    $g->name<Pack::Support::Dependency>('Pack::Support::Dependency');
+    $g->name<Pack::Support::Dependencies>('Pack::Support::Dependencies');
     $g->name<Pack::Support::Jsons>('Pack::Support::Jsons');
     $g->name<Pack::Support::Names>('Pack::Support::Names');
     $g->name<Pack::Support::Semver>('Pack::Support::Semver');
     $g->name<Pack::Support::Sparks>('Pack::Support::Sparks');
+    $g->name<Pack::Tasks::FlushDownloads>('Pack::Tasks::FlushDownloads');
+    $g->name<Pack::Tasks::RollupDownloads>('Pack::Tasks::RollupDownloads');
+    $g->name<Pack::Tasks::FoldDownloads>('Pack::Tasks::FoldDownloads');
     $g->name<Pack::Tasks::ImportRepo>('Pack::Tasks::ImportRepo');
     $g->name<Pack::Tasks::PruneAuth>('Pack::Tasks::PruneAuth');
     $g->name<Pack::Types::Caller>('Pack::Types::Caller');
@@ -2815,6 +2932,24 @@ public function tools(nexus::mcp::Offers $o) : void
 #[nexus::tasks: 'pack']
 public function tasks(nexus::work::Codecs $k) : void
 {
+    $k->add<Pack::Tasks::FlushDownloads>('Pack::Tasks::FlushDownloads', function(const Pack::Tasks::FlushDownloads& $task) : string {
+        return Pack::Tasks::FlushDownloadsTaskCodec::encode($task);
+    },
+    function(const string& $text) : result<Pack::Tasks::FlushDownloads, nexus::work::DataError> {
+        return Pack::Tasks::FlushDownloadsTaskCodec::decode($text);
+    });
+    $k->add<Pack::Tasks::RollupDownloads>('Pack::Tasks::RollupDownloads', function(const Pack::Tasks::RollupDownloads& $task) : string {
+        return Pack::Tasks::RollupDownloadsTaskCodec::encode($task);
+    },
+    function(const string& $text) : result<Pack::Tasks::RollupDownloads, nexus::work::DataError> {
+        return Pack::Tasks::RollupDownloadsTaskCodec::decode($text);
+    });
+    $k->add<Pack::Tasks::FoldDownloads>('Pack::Tasks::FoldDownloads', function(const Pack::Tasks::FoldDownloads& $task) : string {
+        return Pack::Tasks::FoldDownloadsTaskCodec::encode($task);
+    },
+    function(const string& $text) : result<Pack::Tasks::FoldDownloads, nexus::work::DataError> {
+        return Pack::Tasks::FoldDownloadsTaskCodec::decode($text);
+    });
     $k->add<Pack::Tasks::ImportRepo>('Pack::Tasks::ImportRepo', function(const Pack::Tasks::ImportRepo& $task) : string {
         return Pack::Tasks::ImportRepoTaskCodec::encode($task);
     },

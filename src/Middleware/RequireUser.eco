@@ -52,6 +52,8 @@ public class RequireUser : nexus::Middleware
         Caller $caller = Caller($user, $id);
         if ($opener != null) {
             $caller->token = true;
+            // epack says so in its User-Agent: `epack/0.1.0 (ci)`
+            $caller->ci = ($payload->request->header('User-Agent') ?? '')->contains('(ci)');
             foreach ($id->scopes as const &$s) {
                 if (!$s->starts('token:')) {
                     $caller->scopes[] = $s;

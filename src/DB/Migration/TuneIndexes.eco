@@ -1,0 +1,42 @@
+namespace Pack::DB::Migration;
+
+/**
+ * Indexes for what the lists and the search ask at scale, and the columns they and the events need:
+ *
+ * - `packages.published_at`, which "recent" sorts on (not `synced_at`, which every sync moves)
+ * - a trigram index on `packages.name`, so `name ILIKE '%q%'` stops reading every row; skipped
+ *   without a word when the database refuses pg_trgm, and search still works, only slower
+ * - `import_runs (repo_id, id)` for a repository's newest runs, and `import_runs.via`
+ * - `versions.archive_bytes`, and no `versions (package_id)` index, which the unique
+ *   `(package_id, version)` covers
+ */
+#[carbon::migration: '20261208120500_tune_indexes']
+public class TuneIndexes : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->alter(carbon::ddl::Alter('packages')->datetime('published_at', $nullable: true));
+        try $m->run('UPDATE packages p SET published_at = v.created_at FROM versions v WHERE v.package_id = p.id AND v.version = p.latest');
+        try $m->run("CREATE INDEX packages_published_at ON packages (published_at DESC, id DESC) WHERE latest <> ''");
+        try $m->run("DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS pg_trgm; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pg_trgm is not available, search reads every name'; END $$");
+        try $m->run("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN CREATE INDEX packages_name_trgm ON packages USING GIN (name gin_trgm_ops); END IF; END $$");
+        try $m->alter(carbon::ddl::Alter('versions')->bigint('archive_bytes', $nullable: true));
+        try $m->run('DROP INDEX IF EXISTS versions_package_id_index');
+        try $m->alter(carbon::ddl::Alter('import_runs')->string('via', 10, $default: ''));
+        try $m->run('DROP INDEX IF EXISTS import_runs_repo_id_index');
+        try $m->run('CREATE INDEX import_runs_repo_id_id_index ON import_runs (repo_id, id)');
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->run('DROP INDEX IF EXISTS import_runs_repo_id_id_index');
+        try $m->run('CREATE INDEX IF NOT EXISTS import_runs_repo_id_index ON import_runs (repo_id)');
+        try $m->alter(carbon::ddl::Alter('import_runs')->drop('via'));
+        try $m->run('CREATE INDEX IF NOT EXISTS versions_package_id_index ON versions (package_id)');
+        try $m->alter(carbon::ddl::Alter('versions')->drop('archive_bytes'));
+        try $m->run('DROP INDEX IF EXISTS packages_name_trgm');
+        try $m->run('DROP INDEX IF EXISTS packages_published_at');
+        return $m->alter(carbon::ddl::Alter('packages')->drop('published_at'));
+    }
+}

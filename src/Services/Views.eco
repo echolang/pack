@@ -1,6 +1,6 @@
 namespace Pack::Services;
 
-use Pack::DB::Model::{ApiToken, ImportRun, Package, User, Version};
+use Pack::DB::Model::{ApiToken, ImportRun, Package, PackageStat, User, Version};
 use Pack::Support::Jsons;
 
 /**
@@ -36,15 +36,15 @@ public struct Views
     }
 
     /**
-     * A package in a list.
+     * A package in a list, with its numbers from `$s`.
      */
-    public static function summary(const Package& $p) : json::Value
+    public static function summary(const Package& $p, const PackageStat& $s) : json::Value
     {
         json::Value $o = json::object();
         $o['name'] = json::str($p->name);
         $o['description'] = json::str($p->description);
         $o['version'] = json::str($p->latest);
-        $o['downloads'] = json::int($p->downloads);
+        $o['downloads'] = json::int($s->downloads);
         $o['repository'] = json::str($p->repoUrl());
         $o['path'] = json::str($p->path);
         $o['abandoned'] = json::bool($p->abandoned);

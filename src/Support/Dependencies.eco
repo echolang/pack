@@ -1,0 +1,73 @@
+namespace Pack::Support;
+
+/**
+ * One requirement of a version, as the `dependencies` table keeps it.
+ */
+public struct Dependency
+{
+    /**
+     * `requires`, or `tool` for what a public target requires.
+     */
+    public string $kind;
+
+    /**
+     * The tool's name, for a `tool`; empty otherwise.
+     */
+    public string $tool = '';
+
+    /**
+     * The required package, in lowercase.
+     */
+    public string $name;
+
+    /**
+     * The range asked for, like `^0.1.0`.
+     */
+    public string $version = '';
+
+    /**
+     * Empty when the consumer's repositories resolve it, `git` when it is fetched from git.
+     */
+    public string $source = '';
+}
+
+public struct Dependencies
+{
+    /**
+     * The requirements in a version's `requires` and `tools` JSON, as the protocol spells them.
+     * Anything that is not an array of named requirements is skipped, and a requirement named twice
+     * in one place is kept once.
+     */
+    public static function of(const string& $requires, const string& $tools) : array<Dependency>
+    {
+        array<Dependency> $out = [];
+        array<json::Value> $none = [];
+        json::Value $r = json::parse($requires)->or(json::arr());
+        foreach ($r->asArray() ?? $none as const &$one) {
+            add($out, 'requires', '', $one);
+        }
+        json::Value $t = json::parse($tools)->or(json::arr());
+        foreach ($t->asArray() ?? $none as const &$target) {
+            string $tool = cut(Jsons::str($target, 'name'), 100);
+            foreach (Jsons::list($target, 'requires') as const &$one) {
+                add($out, 'tool', $tool, $one);
+            }
+        }
+        return $out;
+    }
+}
+
+internal function add(array<Dependency>& $out, const string& $kind, const string& $tool, const json::Value& $r) : void
+{
+    string $name = cut(str::lower(Jsons::str($r, 'name')), 200);
+    if ($name->empty()) {
+        return;
+    }
+    foreach ($out as const &$d) {
+        if ($d->kind == $kind && $d->tool == $tool && $d->name == $name) {
+            return;
+        }
+    }
+    json::Value $source = $r->get('source') ?? json::nil();
+    $out[] = Dependency($kind: $kind, $tool: $tool, $name: $name, $version: cut(Jsons::str($r, 'version'), 100), $source: cut(Jsons::str($source, 'kind'), 10));
+}

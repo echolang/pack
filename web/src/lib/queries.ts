@@ -99,18 +99,20 @@ export function useRunFinished(run: Run | undefined, onFinish?: (run: Run) => vo
   }, [run, onFinish])
 }
 
-export function useVendor(name: string) {
+export function useVendor(name: string, page = 1) {
   return useQuery({
-    queryKey: ['vendor', name],
-    queryFn: () => api<Vendor>(`vendors/${encodeURIComponent(name)}`),
+    queryKey: ['vendor', name, page],
+    queryFn: () => api<Vendor>(`vendors/${encodeURIComponent(name)}?page=${page}`),
     retry: retryUnlessMissing,
+    placeholderData: keepPreviousData,
   })
 }
 
-export function useMine() {
+export function useMine(page = 1) {
   return useQuery({
-    queryKey: ['mine'],
-    queryFn: () => api<Page>('mine'),
+    queryKey: ['mine', page],
+    queryFn: () => api<Page>(`mine?page=${page}`),
+    placeholderData: keepPreviousData,
   })
 }
 

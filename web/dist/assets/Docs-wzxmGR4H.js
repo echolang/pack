@@ -1,4 +1,4 @@
-import{u as n,j as e,M as t,N as i,h}from"./index-gjy6k7-K.js";const c=`# The epm repository protocol, version 1
+import{u as n,j as e,M as t,N as i,k as h}from"./index-DFsSczbe.js";const c=`# The epm repository protocol, version 1
 
 A repository tells epm which versions of a package exist, what each one requires, where its
 archive is, and which hashes that archive must have. pack (pack.echoc.dev) is one implementation,

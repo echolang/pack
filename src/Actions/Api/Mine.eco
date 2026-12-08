@@ -4,14 +4,15 @@ use Pack::Services::RegistryService;
 use Pack::Types::Caller;
 
 /**
- * `GET /api/v1/mine`: the packages the caller registered or whose vendor they claimed.
+ * `GET /api/v1/mine?page=`: a page of the packages the caller registered or whose vendor they
+ * claimed.
  */
 #[nexus::through: ["Pack::Middleware::RequireUser"]]
 public class Mine : nexus::Action
 {
-    public function handle(nexus::Payload& $payload) : result<json::Value, nexus::Problem>
+    public function handle(nexus::Payload& $payload, nexus::QueryOf<Pack::Inputs::Listing> $q) : result<json::Value, nexus::Problem>
     {
         Caller $me = try $payload->state<Caller>();
-        return $payload->get<RegistryService>()->mine($me);
+        return $payload->get<RegistryService>()->mine($me, $q->value->page);
     }
 }

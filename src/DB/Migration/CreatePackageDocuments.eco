@@ -1,0 +1,25 @@
+namespace Pack::DB::Migration;
+
+/**
+ * Each package's `/p/{name}.json`, stored as it is served. Empty at first: a document is written
+ * the first time it is asked for, and from then on whenever what it says changes.
+ */
+#[carbon::migration: '20261208120400_create_package_documents']
+public class CreatePackageDocuments : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->create(carbon::ddl::Table('package_documents')
+            ->bigint('package_id')
+            ->string('name', 200, $unique: true)
+            ->string('base', 300)
+            ->text('body')
+            ->string('etag', 40)
+            ->primary(['package_id']));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('package_documents');
+    }
+}

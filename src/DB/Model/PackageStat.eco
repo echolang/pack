@@ -1,0 +1,44 @@
+namespace Pack::DB::Model;
+
+use std::time;
+
+/**
+ * The numbers worked out about a package, one row per package. The total is counted as downloads
+ * are flushed; the rest comes from RollupDownloads every hour. A new number goes here, never on
+ * `packages`, whose row search reads.
+ */
+#[carbon::model: 'package_stats']
+public class PackageStat : carbon::Model<PackageStat, PackageStatRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key: 'assigned']
+    public int64 $packageId = 0;
+
+    /**
+     * Every download ever.
+     */
+    public int64 $downloads = 0;
+
+    /**
+     * Downloads over the last 30 days.
+     */
+    public int64 $recent = 0;
+
+    /**
+     * Twelve weekly sums, oldest first, as a JSON array.
+     */
+    public string $spark = '[0,0,0,0,0,0,0,0,0,0,0,0]';
+
+    /**
+     * How many packages require this one from their latest stable version.
+     */
+    public int64 $dependents = 0;
+
+    public time::timestamp? $rolledAt = null;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

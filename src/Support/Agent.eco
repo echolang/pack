@@ -1,0 +1,126 @@
+namespace Pack::Support;
+
+/**
+ * Where a download runs, as epm's User-Agent says it (docs/protocol.md):
+ * `epm/0.5.0 echoc/1.4.2 (darwin; arm64)`. Whatever is missing or spelled otherwise is `unknown`,
+ * so curl, a browser or an older epm still counts. Only the systems and processors below are kept
+ * by name, and a version only as three plain numbers, so a client can't grow the counts by making
+ * up values.
+ */
+public struct Agent
+{
+    /**
+     * The compiler's version as `major.minor.patch`, with any pre-release cut off, or `unknown`.
+     */
+    public string $echoc = 'unknown';
+
+    /**
+     * `os-arch`, like `linux-x86_64`, `other` for either one pack keeps no name for, or `unknown`
+     * when the agent names none.
+     */
+    public string $platform = 'unknown';
+
+    public static function parse(const string& $ua) : Agent
+    {
+        Agent $a = Agent();
+        foreach (str::split($ua, ' ') as $part) {
+            string $token = string($part);
+            if ($token->starts('echoc/')) {
+                $a->echoc = version(string($token->sub(6, $token->size() - 6)));
+            }
+        }
+        usize $open = $ua->size();
+        usize $close = $ua->size();
+        usize $i = 0;
+        while ($i < $ua->size()) {
+            uint8 $c = $ua->byte($i);
+            if ($c == 0x28 && $open == $ua->size()) {
+                $open = $i;
+            } else if ($c == 0x29 && $open < $ua->size()) {
+                $close = $i;
+                break;
+            }
+            $i++;
+        }
+        if ($open < $close && $close < $ua->size()) {
+            array<string> $said = str::split(string($ua->sub($open + 1, $close - $open - 1)), ';')->owned();
+            if ($said->count() >= 2) {
+                string $os = system(str::lower(str::trim($said[0])));
+                string $arch = processor(str::lower(str::trim($said[1])));
+                $a->platform = "{$os}-{$arch}";
+            }
+        }
+        return $a;
+    }
+
+    /**
+     * `major.minor` of a version `parse` kept, or `unknown`.
+     */
+    public static function minor(const string& $echoc) : string
+    {
+        array<string> $parts = str::split($echoc, '.')->owned();
+        if ($parts->count() != 3) {
+            return 'unknown';
+        }
+        return "{$parts[0]}.{$parts[1]}";
+    }
+}
+
+/**
+ * `$v` as three plain numbers, the pre-release and build cut off, or `unknown`.
+ */
+internal function version(const string& $v) : string
+{
+    string $plain = $v;
+    foreach (['-', '+'] as const &$cut) {
+        array<string> $before = str::split($plain, $cut, 2)->owned();
+        $plain = $before[0];
+    }
+    array<string> $parts = str::split($plain, '.')->owned();
+    if ($parts->count() != 3) {
+        return 'unknown';
+    }
+    array<string> $out = [];
+    foreach ($parts as const &$p) {
+        if ($p->empty() || $p->size() > 4) {
+            return 'unknown';
+        }
+        usize $i = 0;
+        while ($i < $p->size()) {
+            uint8 $c = $p->byte($i);
+            if ($c < 0x30 || $c > 0x39) {
+                return 'unknown';
+            }
+            $i++;
+        }
+        // no leading zeros, so 1.04.0 and 1.4.0 are one version
+        int64 $n = str::int($p) ?? 0;
+        $out[] = "{$n}";
+    }
+    return str::join($out, '.');
+}
+
+internal function system(const string& $os) : string
+{
+    if ($os == 'linux' || $os == 'darwin' || $os == 'windows' || $os == 'freebsd') {
+        return $os;
+    }
+    if ($os == 'macos') {
+        return 'darwin';
+    }
+    return 'other';
+}
+
+internal function processor(const string& $arch) : string
+{
+    if ($arch == 'x86_64' || $arch == 'amd64') {
+        return 'x86_64';
+    }
+    if ($arch == 'arm64' || $arch == 'aarch64') {
+        return 'arm64';
+    }
+    if ($arch == 'riscv64' || $arch == 'wasm32') {
+        return $arch;
+    }
+    return 'other';
+}

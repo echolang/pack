@@ -1,0 +1,36 @@
+namespace Pack::DB::Migration;
+
+/**
+ * What happens to packages, kept for good. Registrations and versions from before start it, with
+ * no `via`: how they were asked for was not kept.
+ */
+#[carbon::migration: '20261208120300_create_package_events']
+public class CreatePackageEvents : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->create(carbon::ddl::Table('package_events')
+            ->id()
+            ->bigint('package_id')
+            ->bigint('version_id', $nullable: true)
+            ->string('kind', 20)
+            ->bigint('actor_id', $nullable: true)
+            ->string('via', 10, $default: '')
+            ->text('data')
+            ->datetime('created_at', $nullable: true)
+            ->index(['package_id', 'id']));
+        try $m->run("INSERT INTO package_events (package_id, version_id, kind, actor_id, via, data, created_at)
+            SELECT package_id, version_id, kind, actor_id, '', data, created_at FROM (
+                SELECT id AS package_id, CAST(NULL AS bigint) AS version_id, 'registered' AS kind, created_by AS actor_id, '\{}' AS data, created_at FROM packages
+                UNION ALL
+                SELECT package_id, id, 'published', published_by, CAST(json_build_object('version', version, 'tag', tag) AS text), created_at FROM versions
+            ) AS past
+            ORDER BY created_at, kind DESC");
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('package_events');
+    }
+}

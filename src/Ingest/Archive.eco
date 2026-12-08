@@ -22,6 +22,11 @@ public struct Unpacked
      */
     public string $sha256;
 
+    /**
+     * The archive's size.
+     */
+    public int64 $bytes = 0;
+
     public const function remove() : void
     {
         std::fs::remove_all($this->work);
@@ -73,7 +78,7 @@ public function unpack(GitHub $github, const string& $url, int64 $most) : result
         return .error("tar could not unpack the archive: {$o->stderr}");
     }
     std::fs::remove($archive);
-    return .ok(Unpacked($work: $dir, $root: $root, $sha256: $sha));
+    return .ok(Unpacked($work: $dir, $root: $root, $sha256: $sha, $bytes: $bytes->size() as int64));
 }
 
 /**

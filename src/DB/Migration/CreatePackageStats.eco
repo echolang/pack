@@ -1,0 +1,55 @@
+namespace Pack::DB::Migration;
+
+/**
+ * The numbers worked out about each package move off `packages`, whose wide row (README, search
+ * vector) was rewritten on every download. The total comes along; the last 30 days and the
+ * sparkline are worked out here once, then by RollupDownloads every hour.
+ *
+ * `packages.downloads` stays, unread: the version before this one still serves while a deploy
+ * rolls out, and comes back if it is rolled back, and it counts into that column. A later release
+ * drops it.
+ */
+#[carbon::migration: '20261208120100_create_package_stats']
+public class CreatePackageStats : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->create(carbon::ddl::Table('package_stats')
+            ->bigint('package_id')
+            ->bigint('downloads', $default: 0)
+            ->bigint('recent', $default: 0)
+            ->string('spark', 400, $default: '[0,0,0,0,0,0,0,0,0,0,0,0]')
+            ->bigint('dependents', $default: 0)
+            ->datetime('rolled_at', $nullable: true)
+            ->primary(['package_id'])
+            ->index(['downloads', 'package_id'])
+            ->index(['recent', 'package_id']));
+        try $m->run('INSERT INTO package_stats (package_id, downloads) SELECT id, downloads FROM packages');
+        try $m->run("UPDATE package_stats s SET recent = r.recent, spark = r.spark, rolled_at = CURRENT_TIMESTAMP
+            FROM (
+                SELECT a.package_id, a.recent,
+                    (SELECT '[' || string_agg(CAST(COALESCE(w.n, 0) AS text), ',' ORDER BY g.slot) || ']'
+                       FROM generate_series(0, 11) AS g(slot)
+                       LEFT JOIN (
+                           SELECT 11 - (CURRENT_DATE - d.day) / 7 AS slot, SUM(d.count) AS n
+                             FROM package_downloads d
+                            WHERE d.package_id = a.package_id AND d.day > CURRENT_DATE - 84 AND d.day <= CURRENT_DATE
+                            GROUP BY 1
+                       ) w ON w.slot = g.slot) AS spark
+                FROM (
+                    SELECT package_id, COALESCE(SUM(count) FILTER (WHERE day > CURRENT_DATE - 30), 0) AS recent
+                      FROM package_downloads
+                     WHERE day > CURRENT_DATE - 84 AND day <= CURRENT_DATE
+                     GROUP BY package_id
+                ) a
+            ) r
+            WHERE s.package_id = r.package_id");
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->run('UPDATE packages p SET downloads = s.downloads FROM package_stats s WHERE s.package_id = p.id');
+        return $m->drop('package_stats');
+    }
+}

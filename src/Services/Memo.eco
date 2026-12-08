@@ -1,0 +1,46 @@
+namespace Pack::Services;
+
+use std::thread;
+use std::time;
+
+internal struct Kept
+{
+    public string $value;
+    public time::timestamp $until;
+}
+
+/**
+ * Answers one process keeps for a while, as text, shared by every request thread: what is costly
+ * to work out, asked for often, and fine to be a few minutes old, like the home page's numbers.
+ */
+#[atomic]
+public class Memo
+{
+    private thread::mutex<map<string, Kept>> $kept = thread::mutex<map<string, Kept>>(map<string, Kept>());
+
+    public constructor()
+    {
+    }
+
+    /**
+     * What is kept under `$key`, while it is fresh.
+     */
+    public const function get(const string& $key) : string?
+    {
+        thread::locked<map<string, Kept>> $held = $this->kept->lock();
+        if (!$held->value->has($key)) {
+            return null;
+        }
+        Kept $k = $held->value->get($key);
+        if ($k->until < time::timestamp::now()) {
+            return null;
+        }
+        return $k->value;
+    }
+
+    public const function put(const string& $key, const string& $value, time::duration $for) : void
+    {
+        thread::locked<map<string, Kept>> $held = $this->kept->lock();
+        $held->value[$key] = Kept($value: $value, $until: time::timestamp::now() + $for);
+    }
+}

@@ -3,12 +3,12 @@ namespace Pack::Actions::Api;
 use Pack::Services::RegistryService;
 
 /**
- * `GET /api/v1/vendors/{name}`: a vendor and its packages.
+ * `GET /api/v1/vendors/{name}?page=`: a vendor and a page of its packages.
  */
 public class ShowVendor : nexus::Action
 {
-    public function handle(nexus::Payload& $payload, string $name) : result<json::Value, nexus::Problem>
+    public function handle(nexus::Payload& $payload, string $name, nexus::QueryOf<Pack::Inputs::Listing> $q) : result<json::Value, nexus::Problem>
     {
-        return $payload->get<RegistryService>()->vendor($name);
+        return $payload->get<RegistryService>()->vendor($name, $q->value->page);
     }
 }

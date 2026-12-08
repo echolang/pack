@@ -57,11 +57,14 @@ public class Package : carbon::Model<Package, PackageRepository>
      */
     public string $replacement = '';
 
-    public int64 $downloads = 0;
-
     public int64? $createdBy = null;
 
     public time::timestamp? $syncedAt = null;
+
+    /**
+     * When pack read the version `latest` names; null while there is none.
+     */
+    public time::timestamp? $publishedAt = null;
 
     #[carbon::created]
     public time::timestamp? $createdAt = null;

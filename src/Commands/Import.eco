@@ -65,7 +65,7 @@ public class Import : nexus::Command
             };
             $admin = $found;
         }
-        result<Package, nexus::Problem> $made = $imports->register($reg, $repo, null, $admin);
+        result<Package, nexus::Problem> $made = $imports->register($reg, $repo, Pack::Services::Actor($id: null, $via: 'import'), $admin);
         if ($made->failed()) {
             string $why = $made->failure()->detail(nexus::Mode::dev);
             io::println("import: {$why}; reading its tags anyway");
@@ -73,7 +73,7 @@ public class Import : nexus::Command
             string $named = $made->unwrap()->name;
             io::println("registered {$named}");
         }
-        ImportRun $run = guard $imports->queue($repo->id, 'register', '', $members, null) else ($p) {
+        ImportRun $run = guard $imports->queue($repo->id, 'register', '', $members, Pack::Services::Actor($id: null, $via: 'import')) else ($p) {
             io::eprintln("import: {$p->detail(nexus::Mode::dev)}");
             return 1;
         };

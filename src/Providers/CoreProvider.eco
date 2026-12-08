@@ -2,11 +2,11 @@ namespace Pack::Providers;
 
 use container::Container;
 use Pack::Config::PackConfig;
-use Pack::DB::Model::{ApiTokenRepository, DownloadRepository, HandoffRepository, ImportRunRepository, PackageRepository, UserRepository, VendorRepository, VersionRepository};
+use Pack::DB::Model::{ApiTokenRepository, DownloadRepository, HandoffRepository, ImportRunRepository, PackageDocumentRepository, PackageEventRepository, PackageRepository, PackageStatRepository, UserRepository, VendorRepository, VersionRepository};
 use Pack::GitHub::GitHub;
 use Pack::Middleware::RequireUser;
 use Pack::Queues::{JobLane, JobQueue, WorkerLane};
-use Pack::Services::{AccessService, AuthService, ImportService, Keys, PackageService, RegistryService, TokenService};
+use Pack::Services::{AccessService, AuthService, DownloadBuffer, DownloadSink, ImportService, Journal, Keys, Memo, PackageService, RegistryService, TokenService};
 
 /**
  * What every part of pack works with: the repositories, the GitHub client, the queues, the
@@ -24,10 +24,16 @@ public class CoreProvider : nexus::Provider
         $app->bindRepository<ImportRunRepository>();
         $app->bindRepository<ApiTokenRepository>();
         $app->bindRepository<HandoffRepository>();
+        $app->bindRepository<PackageStatRepository>();
+        $app->bindRepository<PackageDocumentRepository>();
+        $app->bindRepository<PackageEventRepository>();
 
         PackConfig $config = $app->get<PackConfig>();
         $app->instance(GitHub($config->githubToken));
         $app->instance(Keys($config));
+        // one per process, shared by every request thread: downloads wait here for the next flush
+        $app->bind<DownloadBuffer>(shared: () => DownloadBuffer());
+        $app->bind<Memo>(shared: () => Memo());
 
         // imports wait in the database and run on the worker threads of whichever server claims them
         $app->bindAsyncQueue<WorkerLane>();
@@ -35,13 +41,20 @@ public class CoreProvider : nexus::Provider
             ->into<WorkerLane>();
         // expired sessions and tokens, nightly
         $app->schedule(Pack::Tasks::PruneAuth())->cron('0 3 * * *')->into<JobLane>();
+        // each process writes the downloads it counted; the numbers worked out of them once an
+        // hour, and old per-version counts folded into months every night, on one server
+        $app->schedule(Pack::Tasks::FlushDownloads())->every('1m')->into<WorkerLane>();
+        $app->schedule(Pack::Tasks::RollupDownloads())->every('1h')->into<JobLane>();
+        $app->schedule(Pack::Tasks::FoldDownloads())->cron('30 3 * * *')->into<JobLane>();
 
-        $app->bind<PackageService>(scoped: (Container $c) => PackageService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<PackConfig>()));
-        $app->bind<ImportService>(scoped: (Container $c) => ImportService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<UserRepository>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
+        $app->bind<DownloadSink>(scoped: (Container $c) => DownloadSink($c->get<DownloadRepository>()));
+        $app->bind<Journal>(scoped: (Container $c) => Journal($c->get<PackageEventRepository>()));
+        $app->bind<PackageService>(scoped: (Container $c) => PackageService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<PackageDocumentRepository>(), $c->get<DownloadBuffer>(), $c->get<PackConfig>()));
+        $app->bind<ImportService>(scoped: (Container $c) => ImportService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<UserRepository>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>(), $c->get<PackageStatRepository>(), $c->get<PackageService>(), $c->get<Journal>()));
         $app->bind<AccessService>(scoped: (Container $c) => AccessService($c->get<GitHub>(), $c->get<Keys>(), $c->get<ImportService>()));
         $app->bind<TokenService>(scoped: (Container $c) => TokenService($c->get<ApiTokenRepository>(), $c->get<UserRepository>()));
         $app->bind<AuthService>(scoped: (Container $c) => AuthService($c->get<UserRepository>(), $c->get<HandoffRepository>(), $c->get<nexus::auth::Sessions>(), $c->get<GitHub>(), $c->get<Keys>(), $c->get<PackConfig>()));
-        $app->bind<RegistryService>(scoped: (Container $c) => RegistryService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<DownloadRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<PackageService>(), $c->get<ImportService>(), $c->get<AccessService>(), $c->get<JobQueue>()));
+        $app->bind<RegistryService>(scoped: (Container $c) => RegistryService($c->get<PackageRepository>(), $c->get<VersionRepository>(), $c->get<PackageStatRepository>(), $c->get<VendorRepository>(), $c->get<ImportRunRepository>(), $c->get<PackageService>(), $c->get<ImportService>(), $c->get<AccessService>(), $c->get<Journal>(), $c->get<Memo>(), $c->get<JobQueue>()));
 
         $app->bind<RequireUser>(scoped: (Container $c) => RequireUser($c->get<nexus::auth::Guards>(), $c->get<UserRepository>(), $c->get<TokenService>()));
     }

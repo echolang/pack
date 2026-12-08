@@ -1,0 +1,34 @@
+namespace Pack::DB::Model;
+
+/**
+ * A package's `/p/{name}.json` as it is served, written whenever what it says changes: an import,
+ * a yank, an abandon. The URL pack was reached at is part of it (the download links), so a
+ * document written under another one is written again.
+ */
+#[carbon::model: 'package_documents']
+public class PackageDocument : carbon::Model<PackageDocument, PackageDocumentRepository>
+{
+    public carbon::Link $link = .detached();
+
+    #[carbon::key: 'assigned']
+    public int64 $packageId = 0;
+
+    public string $name;
+
+    /**
+     * PACK_URL when the document was written.
+     */
+    public string $base;
+
+    public string $body;
+
+    /**
+     * The quoted ETag of `$body`.
+     */
+    public string $etag;
+
+    public function link() : carbon::Link&
+    {
+        return $this->link;
+    }
+}

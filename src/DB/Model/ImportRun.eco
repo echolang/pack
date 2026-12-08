@@ -26,6 +26,12 @@ public class ImportRun : carbon::Model<ImportRun, ImportRunRepository>
     public string $trigger;
 
     /**
+     * How the run was asked for, as PackageEvent spells it: `web`, `token`, `ci` or `import`;
+     * empty for a run from before pack kept it.
+     */
+    public string $via = '';
+
+    /**
      * The one tag a publish asked for, empty for every tag.
      */
     public string $tag = '';

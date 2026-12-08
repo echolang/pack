@@ -1,11 +1,11 @@
 namespace Pack::Services;
 
 use std::time;
-use Pack::DB::Model::{DownloadRepository, DownloadTable, ImportRun, ImportRunRepository, ImportRunTable, Package, PackageRepository, PackageTable, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
+use Pack::DB::Model::{ImportRun, ImportRunRepository, ImportRunTable, Package, PackageRepository, PackageStat, PackageStatRepository, PackageStatTable, PackageTable, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
 use Pack::GitHub::{Account, Repo};
 use Pack::Inputs::{Abandon, NewPackage, Publish, Yank};
 use Pack::Queues::JobQueue;
-use Pack::Support::{Names, Sparks};
+use Pack::Support::Names;
 use Pack::Tasks::ImportRepo;
 use Pack::Types::Caller;
 
@@ -15,32 +15,46 @@ use Pack::Types::Caller;
  */
 public class RegistryService
 {
+    /**
+     * Packages per page of a list.
+     */
+    public const int64 SIZE = 20;
+
+    /**
+     * Pages a list goes to; Listing refuses a later one.
+     */
+    public const int64 PAGES = 50;
+
     private PackageRepository $packages;
     private VersionRepository $versions;
-    private DownloadRepository $downloads;
+    private PackageStatRepository $stats;
     private VendorRepository $vendors;
     private ImportRunRepository $runs;
     private PackageService $metadata;
     private ImportService $imports;
     private AccessService $access;
+    private Journal $journal;
+    private Memo $memo;
     private JobQueue $jobs;
 
-    public constructor(PackageRepository $packages, VersionRepository $versions, DownloadRepository $downloads, VendorRepository $vendors, ImportRunRepository $runs, PackageService $metadata, ImportService $imports, AccessService $access, JobQueue $jobs)
+    public constructor(PackageRepository $packages, VersionRepository $versions, PackageStatRepository $stats, VendorRepository $vendors, ImportRunRepository $runs, PackageService $metadata, ImportService $imports, AccessService $access, Journal $journal, Memo $memo, JobQueue $jobs)
     {
         $this->packages = $packages;
         $this->versions = $versions;
-        $this->downloads = $downloads;
+        $this->stats = $stats;
         $this->vendors = $vendors;
         $this->runs = $runs;
         $this->metadata = $metadata;
         $this->imports = $imports;
         $this->access = $access;
+        $this->journal = $journal;
+        $this->memo = $memo;
         $this->jobs = $jobs;
     }
 
     /**
-     * Packages whose name, description or keywords match `$q`, most downloaded first, twenty a
-     * page. The shape `epm search` reads.
+     * Packages whose name, description or keywords match `$q`: the exact name first, then the most
+     * downloaded. The shape `epm search` reads.
      */
     public function search(const string& $q, int64 $page) : result<json::Value, nexus::Problem>
     {
@@ -48,8 +62,15 @@ public class RegistryService
         $like->append(like($q));
         $like->append('%');
         hydrahon::Term<bool> $match = hydrahon::raw<bool>("(search @@ plainto_tsquery('simple', ?) OR name ILIKE ?)", [hydrahon::Value::text($q), hydrahon::Value::text($like)]);
-        array<Package> $found = try $this->packages->find()->where($match)->order(desc: PackageTable::$downloads)->order(asc: PackageTable::$name)->page(($page - 1) as uint64, size: 20)->get();
-        return $this->page($found, $page);
+        hydrahon::Select $s = hydrahon::Select(from: PackageTable());
+        // a package without its stats row yet (the rollup adds it) is found all the same
+        $s->join(left: PackageStatTable(), on: PackageStatTable::$packageId == PackageTable::$id);
+        $s->fields([PackageTable::$id->named('id')]);
+        $s->where($match);
+        $s->order([hydrahon::raw<bool>('packages.name = ?', [hydrahon::Value::text(str::lower(str::trim($q)))])->desc(), hydrahon::raw<int64>('COALESCE(package_stats.downloads, 0)', [])->desc(), PackageTable::$name->asc()]);
+        $s->page(($page - 1) as uint64, RegistryService::SIZE as uint64);
+        array<int64> $ids = try ids($this->packages->connection(), $s);
+        return $this->listed($ids, $page);
     }
 
     /**
@@ -58,11 +79,15 @@ public class RegistryService
     public function list(const string& $sort, int64 $page) : result<json::Value, nexus::Problem>
     {
         if ($sort == 'recent') {
-            array<Package> $recent = try $this->packages->find()->where(PackageTable::$latest != '')->order(desc: PackageTable::$syncedAt)->page(($page - 1) as uint64, size: 20)->get();
+            array<Package> $recent = try $this->packages->find()->where(PackageTable::$latest != '')->order(desc: PackageTable::$publishedAt)->order(desc: PackageTable::$id)->page(($page - 1) as uint64, size: RegistryService::SIZE as uint64)->get();
             return $this->page($recent, $page);
         }
-        array<Package> $popular = try $this->packages->find()->order(desc: PackageTable::$downloads)->order(asc: PackageTable::$name)->page(($page - 1) as uint64, size: 20)->get();
-        return $this->page($popular, $page);
+        array<PackageStat> $top = try $this->stats->find()->order(desc: PackageStatTable::$downloads)->order(desc: PackageStatTable::$packageId)->page(($page - 1) as uint64, size: RegistryService::SIZE as uint64)->readonly()->get();
+        array<int64> $ids = [];
+        foreach ($top as const &$t) {
+            $ids[] = $t->packageId;
+        }
+        return $this->listed($ids, $page);
     }
 
     /**
@@ -72,9 +97,10 @@ public class RegistryService
     {
         Package $p = try $this->package($name);
         array<Version> $all = try $this->metadata->versions($p);
+        PackageStat $s = try $this->stat($p->id);
         // other packages of the same repository, nested ones included
         array<Package> $siblings = try $this->packages->find()->where(PackageTable::$repoId == $p->repoId && PackageTable::$id != $p->id)->order(asc: PackageTable::$name)->readonly()->get();
-        json::Value $o = Views::summary($p);
+        json::Value $o = Views::summary($p, $s);
         $o['root'] = rootOf($p, $siblings);
         $o['keywords'] = json::str($p->keywords);
         $o['license'] = json::str($p->license);
@@ -82,14 +108,16 @@ public class RegistryService
         $o['readme'] = json::str($p->readme);
         $o['replacement'] = json::str($p->replacement);
         $o['vendor'] = json::str(Names::vendor($p->name));
+        $o['downloads_30d'] = json::int($s->recent);
+        $o['dependents'] = json::int($s->dependents);
         array<json::Value> $versions = [];
         foreach ($all as const &$v) {
             $versions[] = Views::version($p, $v);
         }
         $o['versions'] = json::arr($versions);
         array<json::Value> $around = [];
-        foreach ($siblings as const &$s) {
-            $around[] = json::str($s->name);
+        foreach ($siblings as const &$s2) {
+            $around[] = json::str($s2->name);
         }
         $o['siblings'] = json::arr($around);
         return .ok($o);
@@ -97,16 +125,23 @@ public class RegistryService
 
     /**
      * The registry in three numbers for the home page: packages, versions that are not yanked,
-     * and downloads over the last thirty days.
+     * and downloads over the last thirty days. Worked out once every five minutes.
      */
     public function overview() : result<json::Value, nexus::Problem>
     {
+        string? $kept = $this->memo->get('overview');
+        if ($kept != null) {
+            string $text = guard $kept;
+            return .ok(json::parse($text)->or(json::object()));
+        }
         uint64 $packages = try $this->packages->find()->count();
         uint64 $versions = try $this->versions->find()->where(VersionTable::$yanked == false)->count();
-        hydrahon::Select $q = hydrahon::Select(from: DownloadTable());
+        hydrahon::Table $t = hydrahon::Table(name: 'registry_downloads');
+        hydrahon::Term<string> $facet = $t->column<string>('facet');
+        hydrahon::Select $q = hydrahon::Select(from: $t);
         $q->fields([hydrahon::raw<int64>('CAST(COALESCE(SUM(count), 0) AS bigint)', [])->named('n')]);
-        $q->where(hydrahon::raw<bool>("day > CURRENT_DATE - 30", []));
-        carbon::Cursor $rows = try $this->downloads->connection()->query($q);
+        $q->where($facet == 'all' && hydrahon::raw<bool>('day > CURRENT_DATE - 30', []));
+        carbon::Cursor $rows = try $this->packages->connection()->query($q);
         bool $one = try $rows->step();
         int64 $downloads = 0;
         if ($one) {
@@ -117,6 +152,7 @@ public class RegistryService
         $o['packages'] = json::int($packages as int64);
         $o['versions'] = json::int($versions as int64);
         $o['downloads_30d'] = json::int($downloads);
+        $this->memo->put('overview', json::dump($o), time::duration::secs(300));
         return .ok($o);
     }
 
@@ -126,16 +162,21 @@ public class RegistryService
     public function stats(const string& $name, int64 $days) : result<json::Value, nexus::Problem>
     {
         Package $p = try $this->package($name);
-        hydrahon::Term<bool> $recent = hydrahon::raw<bool>("day > CURRENT_DATE - CAST(? AS integer)", [hydrahon::Value::int($days)]);
-        array<Download> $rows = try $this->downloads->find()->where(DownloadTable::$packageId == $p->id && $recent)->get();
+        PackageStat $s = try $this->stat($p->id);
+        hydrahon::Table $t = hydrahon::Table(name: 'package_downloads');
+        hydrahon::Term<int64> $pid = $t->column<int64>('package_id');
+        hydrahon::Term<int64> $count = $t->column<int64>('count');
+        hydrahon::Select $q = hydrahon::Select(from: $t);
+        $q->fields([hydrahon::raw<string>('CAST(day AS text)', [])->named('day'), $count->named('n')]);
+        $q->where($pid == $p->id && hydrahon::raw<bool>('day > CURRENT_DATE - CAST(? AS integer)', [hydrahon::Value::int($days)]));
+        carbon::Cursor $rows = try $this->packages->connection()->query($q);
         map<string, int64> $byDay = map<string, int64>();
-        foreach ($rows as const &$r) {
-            string $day = "{$r->day}";
-            int64 $before = 0;
-            if ($byDay->has($day)) {
-                $before = $byDay->get($day);
+        while (true) {
+            bool $more = try $rows->step();
+            if (!$more) {
+                break;
             }
-            $byDay[$day] = $before + $r->count;
+            $byDay[$rows->text(0) ?? ''] = $rows->int(1) ?? 0;
         }
         calendar::Date $today = calendar::Calendar(calendar::Zone::utc())->today();
         array<json::Value> $series = [];
@@ -155,39 +196,39 @@ public class RegistryService
         }
         json::Value $o = json::object();
         $o['name'] = json::str($p->name);
-        $o['total'] = json::int($p->downloads);
+        $o['total'] = json::int($s->downloads);
         $o['days'] = json::arr($series);
         return .ok($o);
     }
 
     /**
-     * A vendor and its packages.
+     * A vendor and a page of its packages.
      */
-    public function vendor(const string& $name) : result<json::Value, nexus::Problem>
+    public function vendor(const string& $name, int64 $page) : result<json::Value, nexus::Problem>
     {
         Vendor? $found = try $this->vendors->find()->where(VendorTable::$name == str::lower($name))->first();
         Vendor $v = guard $found else {
             return .error(.notFound("the vendor {$name}"));
         };
-        array<Package> $all = try $this->packages->find()->where(PackageTable::$vendorId == $v->id)->order(asc: PackageTable::$name)->get();
-        json::Value $o = try $this->page($all, 1);
+        array<Package> $all = try $this->packages->find()->where(PackageTable::$vendorId == $v->id)->order(asc: PackageTable::$name)->page(($page - 1) as uint64, size: RegistryService::SIZE as uint64)->get();
+        json::Value $o = try $this->page($all, $page);
         $o['name'] = json::str($v->name);
         $o['github_owner'] = json::str($v->githubOwner);
         return .ok($o);
     }
 
     /**
-     * The packages the caller registered, and those of vendors they claimed.
+     * A page of the packages the caller registered, and those of vendors they claimed.
      */
-    public function mine(const Caller& $c) : result<json::Value, nexus::Problem>
+    public function mine(const Caller& $c, int64 $page) : result<json::Value, nexus::Problem>
     {
         array<Vendor> $claimed = try $this->vendors->find()->where(VendorTable::$claimedBy == $c->user->id)->get();
         array<int64> $vendorIds = [];
         foreach ($claimed as const &$v) {
             $vendorIds[] = $v->id;
         }
-        array<Package> $all = try $this->packages->find()->where(PackageTable::$createdBy == $c->user->id || PackageTable::$vendorId in $vendorIds)->order(asc: PackageTable::$name)->get();
-        return $this->page($all, 1);
+        array<Package> $all = try $this->packages->find()->where(PackageTable::$createdBy == $c->user->id || PackageTable::$vendorId in $vendorIds)->order(asc: PackageTable::$name)->page(($page - 1) as uint64, size: RegistryService::SIZE as uint64)->get();
+        return $this->page($all, $page);
     }
 
     /**
@@ -199,10 +240,10 @@ public class RegistryService
         Repo $repo = try $this->access->pushable($c, repository: $in->repository);
         Account? $admin = try $this->administered($c, $repo, $in->name);
         Registration $reg = Registration($repository: $in->repository, $path: $in->path, $name: $in->name, $members: $in->members);
-        Package $made = try $this->imports->register($reg, $repo, $c->user->id, $admin);
+        Package $made = try $this->imports->register($reg, $repo, actor($c), $admin);
         ImportRun $run = try $this->start($repo->id, 'register', '', $in->members, $c);
         json::Value $o = json::object();
-        $o['package'] = Views::summary($made);
+        $o['package'] = Views::summary($made, PackageStat());
         $o['run'] = Views::run($run);
         return .ok($o);
     }
@@ -229,7 +270,7 @@ public class RegistryService
                 continue;
             }
             Registration $reg = Registration($repository: $in->repository, $path: $dir);
-            Package $made = try $this->imports->register($reg, $repo, $c->user->id, null);
+            Package $made = try $this->imports->register($reg, $repo, actor($c), null);
             $registered[] = json::str($made->name);
         }
         ImportRun $run = try $this->start($repo->id, 'publish', $in->tag, false, $c);
@@ -301,10 +342,19 @@ public class RegistryService
         };
         $v->yanked = $on;
         $v->yankedReason = '';
+        json::Value $data = json::object();
+        $data['version'] = json::str($v->version);
         if ($on) {
             $v->yankedReason = $in->reason;
+            $data['reason'] = json::str($in->reason);
         }
         try $this->versions->save($v);
+        string $kind = 'unyanked';
+        if ($on) {
+            $kind = 'yanked';
+        }
+        try $this->journal->add($p->id, $kind, actor($c), $data, $versionId: $v->id);
+        // the latest version and the document follow
         try $this->imports->refresh($p, null);
         return .ok(Views::version($p, $v));
     }
@@ -322,11 +372,18 @@ public class RegistryService
         }
         $p->abandoned = $on;
         $p->replacement = '';
+        json::Value $data = json::object();
+        string $kind = 'unabandoned';
         if ($on) {
             $p->replacement = $in->replacement;
+            $data['replacement'] = json::str($in->replacement);
+            $kind = 'abandoned';
         }
         try $this->packages->save($p);
-        return .ok(Views::summary($p));
+        try $this->journal->add($p->id, $kind, actor($c), $data);
+        try $this->metadata->write($p);
+        PackageStat $s = try $this->stat($p->id);
+        return .ok(Views::summary($p, $s));
     }
 
     internal function package(const string& $name) : result<Package, nexus::Problem>
@@ -352,8 +409,40 @@ public class RegistryService
     }
 
     /**
-     * A page of packages as the lists answer it, each with its weekly downloads over the last
-     * twelve weeks (`spark`), read in one query for the whole page.
+     * The numbers of the package `$id`; none yet for one the rollup has not reached.
+     */
+    internal function stat(int64 $id) : result<PackageStat, nexus::Problem>
+    {
+        PackageStat? $found = try $this->stats->find()->where(PackageStatTable::$packageId == $id)->readonly()->first();
+        PackageStat $none = PackageStat();
+        $none->packageId = $id;
+        return .ok($found ?? $none);
+    }
+
+    /**
+     * The packages `$ids` as a page, in that order.
+     */
+    internal function listed(const array<int64>& $ids, int64 $page) : result<json::Value, nexus::Problem>
+    {
+        array<Package> $found = try $this->packages->find()->where(PackageTable::$id in $ids)->readonly()->get();
+        map<int64, usize> $at = map<int64, usize>();
+        usize $i = 0;
+        while ($i < $found->count()) {
+            $at[$found[$i]->id] = $i;
+            $i++;
+        }
+        array<Package> $ordered = [];
+        foreach ($ids as $id) {
+            if ($at->has($id)) {
+                $ordered[] = $found[$at->get($id)];
+            }
+        }
+        return $this->page($ordered, $page);
+    }
+
+    /**
+     * A page of packages as the lists answer it, each with its downloads and its weekly downloads
+     * over the last twelve weeks (`spark`), both from `package_stats`.
      */
     internal function page(const array<Package>& $found, int64 $page) : result<json::Value, nexus::Problem>
     {
@@ -363,57 +452,34 @@ public class RegistryService
             $ids[] = $p->id;
             $repoIds[] = $p->repoId;
         }
-        // downloads per package and day, summed over the versions
-        hydrahon::Select $q = hydrahon::Select(from: DownloadTable());
-        $q->fields([DownloadTable::$packageId->named('package_id'), hydrahon::raw<int64>('CAST(CURRENT_DATE - day AS bigint)', [])->named('ago'), hydrahon::raw<int64>('CAST(SUM(count) AS bigint)', [])->named('n')]);
-        $q->where(DownloadTable::$packageId in $ids && hydrahon::raw<bool>("day > CURRENT_DATE - CAST(? AS integer)", [hydrahon::Value::int(Sparks::DAYS)]));
-        $q->group([DownloadTable::$packageId, DownloadTable::$day]);
-        carbon::Cursor $rows = try $this->downloads->connection()->query($q);
-        array<int64> $rowPackage = [];
-        array<int64> $rowAgo = [];
-        array<int64> $rowCount = [];
-        while (true) {
-            bool $more = try $rows->step();
-            if (!$more) {
-                break;
-            }
-            $rowPackage[] = $rows->int(0) ?? 0;
-            $rowAgo[] = $rows->int(1) ?? -1;
-            $rowCount[] = $rows->int(2) ?? 0;
+        array<PackageStat> $stats = try $this->stats->find()->where(PackageStatTable::$packageId in $ids)->readonly()->get();
+        map<int64, PackageStat> $statOf = map<int64, PackageStat>();
+        foreach ($stats as const &$s) {
+            $statOf[$s->packageId] = $s;
         }
         // the main module of each repository on the page: its package at the repository's root
         array<Package> $roots = try $this->packages->find()->where(PackageTable::$repoId in $repoIds && PackageTable::$path == '')->readonly()->get();
         array<json::Value> $results = [];
         foreach ($found as const &$p) {
-            array<int64> $ago = [];
-            array<int64> $counts = [];
-            usize $i = 0;
-            while ($i < $rowPackage->count()) {
-                if ($rowPackage[$i] == $p->id) {
-                    $ago[] = $rowAgo[$i];
-                    $counts[] = $rowCount[$i];
-                }
-                $i++;
+            PackageStat $s = PackageStat();
+            if ($statOf->has($p->id)) {
+                $s = $statOf->get($p->id);
             }
-            array<json::Value> $spark = [];
-            foreach (Sparks::weekly($ago, $counts) as $n) {
-                $spark[] = json::int($n);
-            }
-            json::Value $one = Views::summary($p);
-            $one['spark'] = json::arr($spark);
+            json::Value $one = Views::summary($p, $s);
+            $one['spark'] = json::parse($s->spark)->or(json::arr());
             $one['root'] = rootOf($p, $roots);
             $results[] = $one;
         }
         json::Value $o = json::object();
         $o['results'] = json::arr($results);
         $o['page'] = json::int($page);
-        $o['more'] = json::bool($found->count() == 20);
+        $o['more'] = json::bool($found->count() as int64 == RegistryService::SIZE && $page < RegistryService::PAGES);
         return .ok($o);
     }
 
     internal function start(int64 $repoId, const string& $trigger, const string& $tag, bool $members, const Caller& $c) : result<ImportRun, nexus::Problem>
     {
-        ImportRun $run = try $this->imports->queue($repoId, $trigger, $tag, $members, $c->user->id);
+        ImportRun $run = try $this->imports->queue($repoId, $trigger, $tag, $members, actor($c));
         try $this->jobs->push(ImportRepo($run: $run->id, $repo: $repoId));
         return .ok($run);
     }
@@ -437,6 +503,31 @@ internal function rootOf(const Package& $p, const array<Package>& $others) : jso
         }
     }
     return json::nil();
+}
+
+/**
+ * Who the caller is, for the events.
+ */
+internal function actor(const Caller& $c) : Actor
+{
+    return Actor($id: $c->user->id, $via: $c->via());
+}
+
+/**
+ * The first column of every row `$q` answers, as ids.
+ */
+internal function ids(carbon::Connection $c, const hydrahon::Select& $q) : result<array<int64>, nexus::Problem>
+{
+    carbon::Cursor $rows = try $c->query($q);
+    array<int64> $out = [];
+    while (true) {
+        bool $more = try $rows->step();
+        if (!$more) {
+            break;
+        }
+        $out[] = $rows->int(0) ?? 0;
+    }
+    return .ok($out);
 }
 
 /**

@@ -1,0 +1,131 @@
+namespace Pack::Services;
+
+use std::thread;
+use Pack::Support::Agent;
+
+/**
+ * Where a download of one version goes: its package, its version and GitHub's tarball.
+ */
+public struct Target
+{
+    public int64 $packageId;
+    public int64 $versionId;
+    public string $url;
+}
+
+/**
+ * Downloads of one version on one day (UTC), by one echoc on one platform.
+ */
+public struct Tally
+{
+    public int64 $packageId;
+    public int64 $versionId;
+
+    /**
+     * `YYYY-MM-DD`.
+     */
+    public string $day;
+
+    public string $echoc;
+    public string $platform;
+    public int64 $count;
+}
+
+/**
+ * The downloads one process counted since the last flush, and where the versions asked for lead.
+ * Every request thread adds to it, so a download costs no write to the database; FlushDownloads
+ * hands the counts to DownloadSink once a minute, and the app's drain once more when it stops.
+ * What a crash takes with it is at most that minute.
+ */
+#[atomic]
+public class DownloadBuffer
+{
+    /**
+     * How many versions `targets` remembers before it starts over.
+     */
+    public const usize KEPT = 100000;
+
+    // "package version day echoc platform", none of them holding a space
+    private thread::mutex<map<string, int64>> $counts = thread::mutex<map<string, int64>>(map<string, int64>());
+
+    // "name@version": a version never changes where it leads, so nothing here goes stale
+    private thread::mutex<map<string, Target>> $targets = thread::mutex<map<string, Target>>(map<string, Target>());
+
+    public constructor()
+    {
+    }
+
+    /**
+     * Counts one download of `$t` today, by what `$a` says it runs on.
+     */
+    public const function add(const Target& $t, const Agent& $a) : void
+    {
+        calendar::Date $today = calendar::Calendar(calendar::Zone::utc())->today();
+        string $day = "{$today}";
+        $this->count("{$t->packageId} {$t->versionId} {$day} {$a->echoc} {$a->platform}", 1);
+    }
+
+    /**
+     * Everything counted so far, which the buffer forgets.
+     */
+    public const function drain() : array<Tally>
+    {
+        map<string, int64> $taken = map<string, int64>();
+        {
+            thread::locked<map<string, int64>> $held = $this->counts->lock();
+            $taken = $held->value;
+            $held->value = map<string, int64>();
+        }
+        array<Tally> $out = [];
+        foreach ($taken as $key => $n) {
+            array<string> $f = str::split($key, ' ')->owned();
+            if ($f->count() != 5) {
+                continue;
+            }
+            $out[] = Tally($packageId: str::int($f[0]) ?? 0, $versionId: str::int($f[1]) ?? 0, $day: $f[2], $echoc: $f[3], $platform: $f[4], $count: $n);
+        }
+        return $out;
+    }
+
+    /**
+     * Takes back counts a flush could not write, for the next one.
+     */
+    public const function restore(const array<Tally>& $tallies) : void
+    {
+        foreach ($tallies as const &$t) {
+            $this->count("{$t->packageId} {$t->versionId} {$t->day} {$t->echoc} {$t->platform}", $t->count);
+        }
+    }
+
+    /**
+     * Where `$name` at `$version` leads, when a download asked for it before.
+     */
+    public const function target(const string& $name, const string& $version) : Target?
+    {
+        thread::locked<map<string, Target>> $held = $this->targets->lock();
+        string $key = "{$name}@{$version}";
+        if (!$held->value->has($key)) {
+            return null;
+        }
+        return $held->value->get($key);
+    }
+
+    public const function remember(const string& $name, const string& $version, const Target& $t) : void
+    {
+        thread::locked<map<string, Target>> $held = $this->targets->lock();
+        if ($held->value->count() >= DownloadBuffer::KEPT) {
+            $held->value = map<string, Target>();
+        }
+        $held->value["{$name}@{$version}"] = $t;
+    }
+
+    private const function count(const string& $key, int64 $n) : void
+    {
+        thread::locked<map<string, int64>> $held = $this->counts->lock();
+        int64 $before = 0;
+        if ($held->value->has($key)) {
+            $before = $held->value->get($key);
+        }
+        $held->value[$key] = $before + $n;
+    }
+}

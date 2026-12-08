@@ -9,7 +9,7 @@ there is to back up.
 |---|---|
 | `NEXUS_DATABASE_URL` | `postgres://pack:secret@db:5432/pack`. libpgsql has no TLS yet, so keep Postgres on a private network or a socket. |
 | `NEXUS_AUTH_KEY` | at least 32 characters; every API session's secret is derived from it. Changing it ends every session (the web UI and epack open new ones). |
-| `NEXUS_APP_URL`, `PACK_URL` | the public address, `https://pack.echoc.dev`, without a trailing slash. Download URLs and `/epm.json` are built from it. |
+| `NEXUS_APP_URL`, `PACK_URL` | the public address, `https://pack.echoc.dev`, without a trailing slash. Download URLs and `/epm.json` are built from it; a stored `/p/` document written under another address is written again on its next read. |
 | `PACK_KEY` | at least 32 characters; seals the GitHub tokens pack keeps. Changing it signs everybody out of GitHub (they sign in again). |
 | `PACK_GITHUB_CLIENT_ID`, `PACK_GITHUB_CLIENT_SECRET` | the GitHub OAuth app people sign in with. Without them the site works read-only. |
 | `PACK_GITHUB_TOKEN` | optional, and rarely worth it. Tags are read over git's own protocol, which needs no token, and an import run reads the repository's details with the sign-in of whoever started it. Only runs nobody started (`pack import`) fall back to this token, or to GitHub's 60 anonymous calls an hour. |
@@ -55,6 +55,30 @@ docker compose exec pack pack import --repository https://github.com/echopack/ne
 `pack reread [--package <name>]` reads the module.eco of versions pack already lists again and keeps
 their `requires` and `tools`; the hashes never change. A sync or a publish does the same for the tags
 it reads, so it is only needed to catch up every version at once.
+
+## Downloads and numbers
+
+A download costs no database write. Each process counts downloads in memory, writes them every
+minute, and once more when it stops cleanly, so a crash loses at most a minute of counts. Per-day
+numbers and totals are up to a minute behind. The 30-day counts, the sparklines in the lists and
+"used by" are worked out every hour, on one server.
+
+The numbers live beside the packages:
+
+| Table | |
+|---|---|
+| `downloads` | per version and day. Rows older than 400 days are folded into `version_downloads_monthly` every night. |
+| `package_downloads` | per package and day, kept for good: the charts and sparklines. |
+| `package_download_facets` | per package and month, by echoc `major.minor` and by `os-arch`. |
+| `registry_downloads` | per day for the whole registry: in total, by full echoc version and by `os-arch`. |
+| `package_stats` | each package's total, last 30 days, sparkline and dependents. All of it can be worked out again from the tables above. |
+| `dependencies` | what each version requires, one row per requirement, for "used by". |
+| `package_events` | what happened to each package and who did it, how (`web`, `token`, `ci`, `import`): registered, published, yanked, abandoned, vendor claimed. Only ever added to. |
+| `package_documents` | each `/p/{name}.json` as it is served, written whenever what it says changes. |
+
+The search index wants Postgres's `pg_trgm` extension, which a migration creates when the database
+role may (it is a trusted extension from Postgres 13). Without it, search still works but reads
+every package name.
 
 ## Backups
 

@@ -128,3 +128,17 @@ here".
   goes on. If the tree differs, the install fails. The lock file keeps the tree hash, as it does
   for git dependencies.
 - **Yanked versions stay listed**, so locked installs keep working.
+
+## The client's User-Agent
+
+epm sends one User-Agent on every request: the compiler it ships with, the system and the processor,
+and `ci` when the `CI` environment variable is set.
+
+```txt
+epm/0.18.0 echoc/0.18.0 (linux; x86_64; ci)
+```
+
+The system is `darwin`, `linux` or `windows`, and the processor `arm64` or `x86_64`, `other` for
+anything else. A repository may count downloads by it. pack counts each download by echoc version
+and by system and processor, and nothing else about who downloaded: no address, no country. Any other
+client counts the same, under `unknown`.

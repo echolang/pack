@@ -1,16 +1,19 @@
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { GithubLogoIcon, PackageIcon, UsersIcon } from '@phosphor-icons/react'
 import { Frame, PanelHead } from '@/components/Frame'
 import { useTitle } from '@/components/Layout'
 import { PackageList } from '@/components/PackageList'
 import { PageHeader } from '@/components/PageHeader'
+import { Pagination } from '@/components/Pagination'
 import { EmptyState, ErrorNote, ListSkeleton } from '@/components/States'
 import { ApiError } from '@/lib/api'
 import { useVendor } from '@/lib/queries'
 
 export function VendorPage() {
   const name = useParams().name ?? ''
-  const vendor = useVendor(name)
+  const [params] = useSearchParams()
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const vendor = useVendor(name, page)
   useTitle(name)
 
   if (vendor.isError && vendor.error instanceof ApiError && vendor.error.status === 404) {
@@ -48,7 +51,12 @@ export function VendorPage() {
         {vendor.data && vendor.data.results.length > 0 && (
           <Frame>
             <PanelHead index="01" title="Packages" note={name} />
-            <PackageList packages={vendor.data.results} numbered />
+            <PackageList packages={vendor.data.results} numbered start={(vendor.data.page - 1) * 20 + 1} />
+            <Pagination
+              page={vendor.data.page}
+              more={vendor.data.more}
+              href={(p) => `/vendors/${encodeURIComponent(name)}${p > 1 ? `?page=${p}` : ''}`}
+            />
           </Frame>
         )}
       </div>

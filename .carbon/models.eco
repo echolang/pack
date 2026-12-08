@@ -853,6 +853,7 @@ public class ImportRunTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::
     public static hydrahon::Term<int64> $repoId = carbon::select::column<int64>('import_runs', 'repo_id');
     public static hydrahon::Term<string> $repo = carbon::select::column<string>('import_runs', 'repo');
     public static hydrahon::Term<string> $trigger = carbon::select::column<string>('import_runs', 'trigger');
+    public static hydrahon::Term<string> $via = carbon::select::column<string>('import_runs', 'via');
     public static hydrahon::Term<string> $tag = carbon::select::column<string>('import_runs', 'tag');
     public static hydrahon::Term<bool> $members = carbon::select::column<bool>('import_runs', 'members');
     public static hydrahon::Term<string> $status = carbon::select::column<string>('import_runs', 'status');
@@ -886,7 +887,7 @@ public class ImportRunTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::
 
     public const function fields() : array<hydrahon::Field>
     {
-        array<hydrahon::Field> $out = [ImportRunTable::$id, ImportRunTable::$repoId, ImportRunTable::$repo, ImportRunTable::$trigger, ImportRunTable::$tag, ImportRunTable::$members, ImportRunTable::$status, ImportRunTable::$log, ImportRunTable::$added, ImportRunTable::$userId, ImportRunTable::$finishedAt, ImportRunTable::$createdAt, ImportRunTable::$updatedAt];
+        array<hydrahon::Field> $out = [ImportRunTable::$id, ImportRunTable::$repoId, ImportRunTable::$repo, ImportRunTable::$trigger, ImportRunTable::$via, ImportRunTable::$tag, ImportRunTable::$members, ImportRunTable::$status, ImportRunTable::$log, ImportRunTable::$added, ImportRunTable::$userId, ImportRunTable::$finishedAt, ImportRunTable::$createdAt, ImportRunTable::$updatedAt];
         return $out;
     }
 
@@ -936,35 +937,36 @@ public class ImportRunTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::
         int64 $c1 = guard $row->int(1) else { return .error(.column('repo_id', carbon::Problem::of($row, 1))); }
         string $c2 = guard $row->text(2) else { return .error(.column('repo', carbon::Problem::of($row, 2))); }
         string $c3 = guard $row->text(3) else { return .error(.column('trigger', carbon::Problem::of($row, 3))); }
-        string $c4 = guard $row->text(4) else { return .error(.column('tag', carbon::Problem::of($row, 4))); }
-        bool $c5 = guard $row->bool(5) else { return .error(.column('members', carbon::Problem::of($row, 5))); }
-        string $c6 = guard $row->text(6) else { return .error(.column('status', carbon::Problem::of($row, 6))); }
-        string $c7 = guard $row->text(7) else { return .error(.column('log', carbon::Problem::of($row, 7))); }
-        int64 $c8 = guard $row->int(8) else { return .error(.column('added', carbon::Problem::of($row, 8))); }
-        int64? $c9 = null;
-        if (!$row->isNull(9)) {
-            int64 $v9 = guard $row->int(9) else { return .error(.column('user_id', carbon::Problem::of($row, 9))); }
-            $c9 = $v9;
-        }
-        std::time::timestamp? $c10 = null;
+        string $c4 = guard $row->text(4) else { return .error(.column('via', carbon::Problem::of($row, 4))); }
+        string $c5 = guard $row->text(5) else { return .error(.column('tag', carbon::Problem::of($row, 5))); }
+        bool $c6 = guard $row->bool(6) else { return .error(.column('members', carbon::Problem::of($row, 6))); }
+        string $c7 = guard $row->text(7) else { return .error(.column('status', carbon::Problem::of($row, 7))); }
+        string $c8 = guard $row->text(8) else { return .error(.column('log', carbon::Problem::of($row, 8))); }
+        int64 $c9 = guard $row->int(9) else { return .error(.column('added', carbon::Problem::of($row, 9))); }
+        int64? $c10 = null;
         if (!$row->isNull(10)) {
-            hydrahon::DateTime $r10 = guard $row->datetime(10) else { return .error(.column('finished_at', carbon::Problem::of($row, 10))); }
-            std::time::timestamp $v10 = guard carbon::codec::Instant()->decode($r10) else ($p) { return .error(.column('finished_at', $p)); }
+            int64 $v10 = guard $row->int(10) else { return .error(.column('user_id', carbon::Problem::of($row, 10))); }
             $c10 = $v10;
         }
         std::time::timestamp? $c11 = null;
         if (!$row->isNull(11)) {
-            hydrahon::DateTime $r11 = guard $row->datetime(11) else { return .error(.column('created_at', carbon::Problem::of($row, 11))); }
-            std::time::timestamp $v11 = guard carbon::codec::Instant()->decode($r11) else ($p) { return .error(.column('created_at', $p)); }
+            hydrahon::DateTime $r11 = guard $row->datetime(11) else { return .error(.column('finished_at', carbon::Problem::of($row, 11))); }
+            std::time::timestamp $v11 = guard carbon::codec::Instant()->decode($r11) else ($p) { return .error(.column('finished_at', $p)); }
             $c11 = $v11;
         }
         std::time::timestamp? $c12 = null;
         if (!$row->isNull(12)) {
-            hydrahon::DateTime $r12 = guard $row->datetime(12) else { return .error(.column('updated_at', carbon::Problem::of($row, 12))); }
-            std::time::timestamp $v12 = guard carbon::codec::Instant()->decode($r12) else ($p) { return .error(.column('updated_at', $p)); }
+            hydrahon::DateTime $r12 = guard $row->datetime(12) else { return .error(.column('created_at', carbon::Problem::of($row, 12))); }
+            std::time::timestamp $v12 = guard carbon::codec::Instant()->decode($r12) else ($p) { return .error(.column('created_at', $p)); }
             $c12 = $v12;
         }
-        return .ok(Pack::DB::Model::ImportRun($id: $c0, $repoId: $c1, $repo: $c2, $trigger: $c3, $tag: $c4, $members: $c5, $status: $c6, $log: $c7, $added: $c8, $userId: $c9, $finishedAt: $c10, $createdAt: $c11, $updatedAt: $c12));
+        std::time::timestamp? $c13 = null;
+        if (!$row->isNull(13)) {
+            hydrahon::DateTime $r13 = guard $row->datetime(13) else { return .error(.column('updated_at', carbon::Problem::of($row, 13))); }
+            std::time::timestamp $v13 = guard carbon::codec::Instant()->decode($r13) else ($p) { return .error(.column('updated_at', $p)); }
+            $c13 = $v13;
+        }
+        return .ok(Pack::DB::Model::ImportRun($id: $c0, $repoId: $c1, $repo: $c2, $trigger: $c3, $via: $c4, $tag: $c5, $members: $c6, $status: $c7, $log: $c8, $added: $c9, $userId: $c10, $finishedAt: $c11, $createdAt: $c12, $updatedAt: $c13));
     }
 
     public const function snapshot(const Pack::DB::Model::ImportRun& $m) : carbon::change::Snapshot
@@ -978,36 +980,38 @@ public class ImportRunTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::
         $out->values[] = hydrahon::Value::from($s2);
         string $s3 = $m->trigger;
         $out->values[] = hydrahon::Value::from($s3);
-        string $s4 = $m->tag;
+        string $s4 = $m->via;
         $out->values[] = hydrahon::Value::from($s4);
-        bool $s5 = $m->members;
+        string $s5 = $m->tag;
         $out->values[] = hydrahon::Value::from($s5);
-        string $s6 = $m->status;
+        bool $s6 = $m->members;
         $out->values[] = hydrahon::Value::from($s6);
-        string $s7 = $m->log;
+        string $s7 = $m->status;
         $out->values[] = hydrahon::Value::from($s7);
-        int64 $s8 = $m->added;
+        string $s8 = $m->log;
         $out->values[] = hydrahon::Value::from($s8);
-        int64? $s9 = $m->userId;
+        int64 $s9 = $m->added;
         $out->values[] = hydrahon::Value::from($s9);
-        hydrahon::DateTime? $s10 = null;
-        if ($m->finishedAt != null) {
-            std::time::timestamp $x10 = guard $m->finishedAt;
-            $s10 = carbon::codec::Instant()->encode($x10);
-        }
+        int64? $s10 = $m->userId;
         $out->values[] = hydrahon::Value::from($s10);
         hydrahon::DateTime? $s11 = null;
-        if ($m->createdAt != null) {
-            std::time::timestamp $x11 = guard $m->createdAt;
+        if ($m->finishedAt != null) {
+            std::time::timestamp $x11 = guard $m->finishedAt;
             $s11 = carbon::codec::Instant()->encode($x11);
         }
         $out->values[] = hydrahon::Value::from($s11);
         hydrahon::DateTime? $s12 = null;
-        if ($m->updatedAt != null) {
-            std::time::timestamp $x12 = guard $m->updatedAt;
+        if ($m->createdAt != null) {
+            std::time::timestamp $x12 = guard $m->createdAt;
             $s12 = carbon::codec::Instant()->encode($x12);
         }
         $out->values[] = hydrahon::Value::from($s12);
+        hydrahon::DateTime? $s13 = null;
+        if ($m->updatedAt != null) {
+            std::time::timestamp $x13 = guard $m->updatedAt;
+            $s13 = carbon::codec::Instant()->encode($x13);
+        }
+        $out->values[] = hydrahon::Value::from($s13);
         return $out;
     }
 
@@ -1030,52 +1034,56 @@ public class ImportRunTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::
             $into[ImportRunTable::$trigger] = $s3;
         }
         if ($only->has(4)) {
-            string $s4 = $m->tag;
-            $into[ImportRunTable::$tag] = $s4;
+            string $s4 = $m->via;
+            $into[ImportRunTable::$via] = $s4;
         }
         if ($only->has(5)) {
-            bool $s5 = $m->members;
-            $into[ImportRunTable::$members] = $s5;
+            string $s5 = $m->tag;
+            $into[ImportRunTable::$tag] = $s5;
         }
         if ($only->has(6)) {
-            string $s6 = $m->status;
-            $into[ImportRunTable::$status] = $s6;
+            bool $s6 = $m->members;
+            $into[ImportRunTable::$members] = $s6;
         }
         if ($only->has(7)) {
-            string $s7 = $m->log;
-            $into[ImportRunTable::$log] = $s7;
+            string $s7 = $m->status;
+            $into[ImportRunTable::$status] = $s7;
         }
         if ($only->has(8)) {
-            int64 $s8 = $m->added;
-            $into[ImportRunTable::$added] = $s8;
+            string $s8 = $m->log;
+            $into[ImportRunTable::$log] = $s8;
         }
         if ($only->has(9)) {
-            int64? $s9 = $m->userId;
-            $into[ImportRunTable::$userId] = $s9;
+            int64 $s9 = $m->added;
+            $into[ImportRunTable::$added] = $s9;
         }
         if ($only->has(10)) {
-            hydrahon::DateTime? $s10 = null;
-            if ($m->finishedAt != null) {
-                std::time::timestamp $x10 = guard $m->finishedAt;
-                $s10 = carbon::codec::Instant()->encode($x10);
-            }
-            $into[ImportRunTable::$finishedAt] = $s10;
+            int64? $s10 = $m->userId;
+            $into[ImportRunTable::$userId] = $s10;
         }
         if ($only->has(11)) {
             hydrahon::DateTime? $s11 = null;
-            if ($m->createdAt != null) {
-                std::time::timestamp $x11 = guard $m->createdAt;
+            if ($m->finishedAt != null) {
+                std::time::timestamp $x11 = guard $m->finishedAt;
                 $s11 = carbon::codec::Instant()->encode($x11);
             }
-            $into[ImportRunTable::$createdAt] = $s11;
+            $into[ImportRunTable::$finishedAt] = $s11;
         }
         if ($only->has(12)) {
             hydrahon::DateTime? $s12 = null;
-            if ($m->updatedAt != null) {
-                std::time::timestamp $x12 = guard $m->updatedAt;
+            if ($m->createdAt != null) {
+                std::time::timestamp $x12 = guard $m->createdAt;
                 $s12 = carbon::codec::Instant()->encode($x12);
             }
-            $into[ImportRunTable::$updatedAt] = $s12;
+            $into[ImportRunTable::$createdAt] = $s12;
+        }
+        if ($only->has(13)) {
+            hydrahon::DateTime? $s13 = null;
+            if ($m->updatedAt != null) {
+                std::time::timestamp $x13 = guard $m->updatedAt;
+                $s13 = carbon::codec::Instant()->encode($x13);
+            }
+            $into[ImportRunTable::$updatedAt] = $s13;
         }
     }
 
@@ -1123,6 +1131,7 @@ public class ImportRunTableAlias : hydrahon::Source
     public const hydrahon::Term<int64> $repoId;
     public const hydrahon::Term<string> $repo;
     public const hydrahon::Term<string> $trigger;
+    public const hydrahon::Term<string> $via;
     public const hydrahon::Term<string> $tag;
     public const hydrahon::Term<bool> $members;
     public const hydrahon::Term<string> $status;
@@ -1145,6 +1154,7 @@ public class ImportRunTableAlias : hydrahon::Source
         $this->repoId = $this->carbonTable->column<int64>('repo_id');
         $this->repo = $this->carbonTable->column<string>('repo');
         $this->trigger = $this->carbonTable->column<string>('trigger');
+        $this->via = $this->carbonTable->column<string>('via');
         $this->tag = $this->carbonTable->column<string>('tag');
         $this->members = $this->carbonTable->column<bool>('members');
         $this->status = $this->carbonTable->column<string>('status');
@@ -1241,9 +1251,9 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
     public static hydrahon::Term<string> $latest = carbon::select::column<string>('packages', 'latest');
     public static hydrahon::Term<bool> $abandoned = carbon::select::column<bool>('packages', 'abandoned');
     public static hydrahon::Term<string> $replacement = carbon::select::column<string>('packages', 'replacement');
-    public static hydrahon::Term<int64> $downloads = carbon::select::column<int64>('packages', 'downloads');
     public static hydrahon::Term<int64?> $createdBy = carbon::select::column<int64?>('packages', 'created_by');
     public static hydrahon::Term<hydrahon::DateTime?> $syncedAt = carbon::select::column<hydrahon::DateTime?>('packages', 'synced_at');
+    public static hydrahon::Term<hydrahon::DateTime?> $publishedAt = carbon::select::column<hydrahon::DateTime?>('packages', 'published_at');
     public static hydrahon::Term<hydrahon::DateTime?> $createdAt = carbon::select::column<hydrahon::DateTime?>('packages', 'created_at');
     public static hydrahon::Term<hydrahon::DateTime?> $updatedAt = carbon::select::column<hydrahon::DateTime?>('packages', 'updated_at');
     private hydrahon::Table $carbonTable;
@@ -1270,7 +1280,7 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
 
     public const function fields() : array<hydrahon::Field>
     {
-        array<hydrahon::Field> $out = [PackageTable::$id, PackageTable::$name, PackageTable::$vendorId, PackageTable::$repoOwner, PackageTable::$repoName, PackageTable::$repoId, PackageTable::$path, PackageTable::$description, PackageTable::$keywords, PackageTable::$license, PackageTable::$homepage, PackageTable::$readme, PackageTable::$latest, PackageTable::$abandoned, PackageTable::$replacement, PackageTable::$downloads, PackageTable::$createdBy, PackageTable::$syncedAt, PackageTable::$createdAt, PackageTable::$updatedAt];
+        array<hydrahon::Field> $out = [PackageTable::$id, PackageTable::$name, PackageTable::$vendorId, PackageTable::$repoOwner, PackageTable::$repoName, PackageTable::$repoId, PackageTable::$path, PackageTable::$description, PackageTable::$keywords, PackageTable::$license, PackageTable::$homepage, PackageTable::$readme, PackageTable::$latest, PackageTable::$abandoned, PackageTable::$replacement, PackageTable::$createdBy, PackageTable::$syncedAt, PackageTable::$publishedAt, PackageTable::$createdAt, PackageTable::$updatedAt];
         return $out;
     }
 
@@ -1331,16 +1341,21 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
         string $c12 = guard $row->text(12) else { return .error(.column('latest', carbon::Problem::of($row, 12))); }
         bool $c13 = guard $row->bool(13) else { return .error(.column('abandoned', carbon::Problem::of($row, 13))); }
         string $c14 = guard $row->text(14) else { return .error(.column('replacement', carbon::Problem::of($row, 14))); }
-        int64 $c15 = guard $row->int(15) else { return .error(.column('downloads', carbon::Problem::of($row, 15))); }
-        int64? $c16 = null;
+        int64? $c15 = null;
+        if (!$row->isNull(15)) {
+            int64 $v15 = guard $row->int(15) else { return .error(.column('created_by', carbon::Problem::of($row, 15))); }
+            $c15 = $v15;
+        }
+        std::time::timestamp? $c16 = null;
         if (!$row->isNull(16)) {
-            int64 $v16 = guard $row->int(16) else { return .error(.column('created_by', carbon::Problem::of($row, 16))); }
+            hydrahon::DateTime $r16 = guard $row->datetime(16) else { return .error(.column('synced_at', carbon::Problem::of($row, 16))); }
+            std::time::timestamp $v16 = guard carbon::codec::Instant()->decode($r16) else ($p) { return .error(.column('synced_at', $p)); }
             $c16 = $v16;
         }
         std::time::timestamp? $c17 = null;
         if (!$row->isNull(17)) {
-            hydrahon::DateTime $r17 = guard $row->datetime(17) else { return .error(.column('synced_at', carbon::Problem::of($row, 17))); }
-            std::time::timestamp $v17 = guard carbon::codec::Instant()->decode($r17) else ($p) { return .error(.column('synced_at', $p)); }
+            hydrahon::DateTime $r17 = guard $row->datetime(17) else { return .error(.column('published_at', carbon::Problem::of($row, 17))); }
+            std::time::timestamp $v17 = guard carbon::codec::Instant()->decode($r17) else ($p) { return .error(.column('published_at', $p)); }
             $c17 = $v17;
         }
         std::time::timestamp? $c18 = null;
@@ -1355,7 +1370,7 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
             std::time::timestamp $v19 = guard carbon::codec::Instant()->decode($r19) else ($p) { return .error(.column('updated_at', $p)); }
             $c19 = $v19;
         }
-        return .ok(Pack::DB::Model::Package($id: $c0, $name: $c1, $vendorId: $c2, $repoOwner: $c3, $repoName: $c4, $repoId: $c5, $path: $c6, $description: $c7, $keywords: $c8, $license: $c9, $homepage: $c10, $readme: $c11, $latest: $c12, $abandoned: $c13, $replacement: $c14, $downloads: $c15, $createdBy: $c16, $syncedAt: $c17, $createdAt: $c18, $updatedAt: $c19));
+        return .ok(Pack::DB::Model::Package($id: $c0, $name: $c1, $vendorId: $c2, $repoOwner: $c3, $repoName: $c4, $repoId: $c5, $path: $c6, $description: $c7, $keywords: $c8, $license: $c9, $homepage: $c10, $readme: $c11, $latest: $c12, $abandoned: $c13, $replacement: $c14, $createdBy: $c15, $syncedAt: $c16, $publishedAt: $c17, $createdAt: $c18, $updatedAt: $c19));
     }
 
     public const function snapshot(const Pack::DB::Model::Package& $m) : carbon::change::Snapshot
@@ -1391,13 +1406,17 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
         $out->values[] = hydrahon::Value::from($s13);
         string $s14 = $m->replacement;
         $out->values[] = hydrahon::Value::from($s14);
-        int64 $s15 = $m->downloads;
+        int64? $s15 = $m->createdBy;
         $out->values[] = hydrahon::Value::from($s15);
-        int64? $s16 = $m->createdBy;
+        hydrahon::DateTime? $s16 = null;
+        if ($m->syncedAt != null) {
+            std::time::timestamp $x16 = guard $m->syncedAt;
+            $s16 = carbon::codec::Instant()->encode($x16);
+        }
         $out->values[] = hydrahon::Value::from($s16);
         hydrahon::DateTime? $s17 = null;
-        if ($m->syncedAt != null) {
-            std::time::timestamp $x17 = guard $m->syncedAt;
+        if ($m->publishedAt != null) {
+            std::time::timestamp $x17 = guard $m->publishedAt;
             $s17 = carbon::codec::Instant()->encode($x17);
         }
         $out->values[] = hydrahon::Value::from($s17);
@@ -1479,20 +1498,24 @@ public class PackageTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Pa
             $into[PackageTable::$replacement] = $s14;
         }
         if ($only->has(15)) {
-            int64 $s15 = $m->downloads;
-            $into[PackageTable::$downloads] = $s15;
+            int64? $s15 = $m->createdBy;
+            $into[PackageTable::$createdBy] = $s15;
         }
         if ($only->has(16)) {
-            int64? $s16 = $m->createdBy;
-            $into[PackageTable::$createdBy] = $s16;
+            hydrahon::DateTime? $s16 = null;
+            if ($m->syncedAt != null) {
+                std::time::timestamp $x16 = guard $m->syncedAt;
+                $s16 = carbon::codec::Instant()->encode($x16);
+            }
+            $into[PackageTable::$syncedAt] = $s16;
         }
         if ($only->has(17)) {
             hydrahon::DateTime? $s17 = null;
-            if ($m->syncedAt != null) {
-                std::time::timestamp $x17 = guard $m->syncedAt;
+            if ($m->publishedAt != null) {
+                std::time::timestamp $x17 = guard $m->publishedAt;
                 $s17 = carbon::codec::Instant()->encode($x17);
             }
-            $into[PackageTable::$syncedAt] = $s17;
+            $into[PackageTable::$publishedAt] = $s17;
         }
         if ($only->has(18)) {
             hydrahon::DateTime? $s18 = null;
@@ -1567,9 +1590,9 @@ public class PackageTableAlias : hydrahon::Source
     public const hydrahon::Term<string> $latest;
     public const hydrahon::Term<bool> $abandoned;
     public const hydrahon::Term<string> $replacement;
-    public const hydrahon::Term<int64> $downloads;
     public const hydrahon::Term<int64?> $createdBy;
     public const hydrahon::Term<hydrahon::DateTime?> $syncedAt;
+    public const hydrahon::Term<hydrahon::DateTime?> $publishedAt;
     public const hydrahon::Term<hydrahon::DateTime?> $createdAt;
     public const hydrahon::Term<hydrahon::DateTime?> $updatedAt;
     private hydrahon::Table $carbonTable;
@@ -1596,9 +1619,9 @@ public class PackageTableAlias : hydrahon::Source
         $this->latest = $this->carbonTable->column<string>('latest');
         $this->abandoned = $this->carbonTable->column<bool>('abandoned');
         $this->replacement = $this->carbonTable->column<string>('replacement');
-        $this->downloads = $this->carbonTable->column<int64>('downloads');
         $this->createdBy = $this->carbonTable->column<int64?>('created_by');
         $this->syncedAt = $this->carbonTable->column<hydrahon::DateTime?>('synced_at');
+        $this->publishedAt = $this->carbonTable->column<hydrahon::DateTime?>('published_at');
         $this->createdAt = $this->carbonTable->column<hydrahon::DateTime?>('created_at');
         $this->updatedAt = $this->carbonTable->column<hydrahon::DateTime?>('updated_at');
     }
@@ -1664,6 +1687,821 @@ public interface PackageWiring
     {
         carbon::Session $s = $this->session();
         return $s->store<Pack::DB::Model::Package, int64, Pack::DB::Model::PackageTable>();
+    }
+}
+
+/**
+ * The columns of `package_documents` and how `PackageDocument` maps onto them.
+ */
+#[atomic]
+public class PackageDocumentTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::PackageDocument, int64>
+{
+    public static hydrahon::Term<int64> $packageId = carbon::select::column<int64>('package_documents', 'package_id');
+    public static hydrahon::Term<string> $name = carbon::select::column<string>('package_documents', 'name');
+    public static hydrahon::Term<string> $base = carbon::select::column<string>('package_documents', 'base');
+    public static hydrahon::Term<string> $body = carbon::select::column<string>('package_documents', 'body');
+    public static hydrahon::Term<string> $etag = carbon::select::column<string>('package_documents', 'etag');
+    private hydrahon::Table $carbonTable;
+
+    public constructor()
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_documents');
+    }
+
+    /**
+     * The table under `$alias`, to join it, or join it twice: `$p = PackageDocumentTable::alias('p');`, then
+     * `$p->packageId`. `$schema` names the database for a table that lives in
+     * another one.
+     */
+    public static function alias(string $alias, schema: string? $schema = null) : PackageDocumentTableAlias
+    {
+        return PackageDocumentTableAlias(alias: $alias, schema: $schema);
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+
+    public const function fields() : array<hydrahon::Field>
+    {
+        array<hydrahon::Field> $out = [PackageDocumentTable::$packageId, PackageDocumentTable::$name, PackageDocumentTable::$base, PackageDocumentTable::$body, PackageDocumentTable::$etag];
+        return $out;
+    }
+
+    public const function keyIs(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageDocumentTable::$packageId == $key;
+    }
+
+    public const function keyIn(const array<int64>& $keys) : hydrahon::Term<bool>
+    {
+        return PackageDocumentTable::$packageId in $keys;
+    }
+
+    public const function keyAfter(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageDocumentTable::$packageId > $key;
+    }
+
+    public const function byKey() : hydrahon::Order
+    {
+        return PackageDocumentTable::$packageId->asc();
+    }
+
+    public const function keyAt() : usize
+    {
+        return 0;
+    }
+
+    public const function generated() : bool
+    {
+        return false;
+    }
+
+    public const function keyOf(const Pack::DB::Model::PackageDocument& $m) : int64
+    {
+        return $m->packageId;
+    }
+
+    public const function read(const carbon::Cursor& $row, const carbon::select::Selected& $extra) : result<Pack::DB::Model::PackageDocument, carbon::Error>
+    {
+        int64 $c0 = guard $row->int(0) else { return .error(.column('package_id', carbon::Problem::of($row, 0))); }
+        string $c1 = guard $row->text(1) else { return .error(.column('name', carbon::Problem::of($row, 1))); }
+        string $c2 = guard $row->text(2) else { return .error(.column('base', carbon::Problem::of($row, 2))); }
+        string $c3 = guard $row->text(3) else { return .error(.column('body', carbon::Problem::of($row, 3))); }
+        string $c4 = guard $row->text(4) else { return .error(.column('etag', carbon::Problem::of($row, 4))); }
+        return .ok(Pack::DB::Model::PackageDocument($packageId: $c0, $name: $c1, $base: $c2, $body: $c3, $etag: $c4));
+    }
+
+    public const function snapshot(const Pack::DB::Model::PackageDocument& $m) : carbon::change::Snapshot
+    {
+        carbon::change::Snapshot $out = carbon::change::Snapshot();
+        int64 $s0 = $m->packageId;
+        $out->values[] = hydrahon::Value::from($s0);
+        string $s1 = $m->name;
+        $out->values[] = hydrahon::Value::from($s1);
+        string $s2 = $m->base;
+        $out->values[] = hydrahon::Value::from($s2);
+        string $s3 = $m->body;
+        $out->values[] = hydrahon::Value::from($s3);
+        string $s4 = $m->etag;
+        $out->values[] = hydrahon::Value::from($s4);
+        return $out;
+    }
+
+    public const function write(const Pack::DB::Model::PackageDocument& $m, const carbon::change::Changes& $only, hydrahon::Values& $into) : void
+    {
+        if ($only->has(0)) {
+            int64 $s0 = $m->packageId;
+            $into[PackageDocumentTable::$packageId] = $s0;
+        }
+        if ($only->has(1)) {
+            string $s1 = $m->name;
+            $into[PackageDocumentTable::$name] = $s1;
+        }
+        if ($only->has(2)) {
+            string $s2 = $m->base;
+            $into[PackageDocumentTable::$base] = $s2;
+        }
+        if ($only->has(3)) {
+            string $s3 = $m->body;
+            $into[PackageDocumentTable::$body] = $s3;
+        }
+        if ($only->has(4)) {
+            string $s4 = $m->etag;
+            $into[PackageDocumentTable::$etag] = $s4;
+        }
+    }
+
+    public const function inserted(Pack::DB::Model::PackageDocument& $m, int64 $key) : void
+    {
+    }
+
+    public const function link(Pack::DB::Model::PackageDocument& $m) : carbon::Link&
+    {
+        return $m->link;
+    }
+
+    public const function stamp(Pack::DB::Model::PackageDocument& $m, carbon::Event $event, std::time::timestamp $now) : void
+    {
+    }
+
+    public const function trash(Pack::DB::Model::PackageDocument& $m, std::time::timestamp? $at) : bool
+    {
+        return false;
+    }
+
+    public const function trashed(const Pack::DB::Model::PackageDocument& $m) : std::time::timestamp?
+    {
+        return null;
+    }
+
+    public const function live() : hydrahon::Term<bool>?
+    {
+        return null;
+    }
+}
+
+/**
+ * `package_documents` under an alias, from `PackageDocumentTable::alias`.
+ */
+#[atomic]
+public class PackageDocumentTableAlias : hydrahon::Source
+{
+    public const hydrahon::Term<int64> $packageId;
+    public const hydrahon::Term<string> $name;
+    public const hydrahon::Term<string> $base;
+    public const hydrahon::Term<string> $body;
+    public const hydrahon::Term<string> $etag;
+    private hydrahon::Table $carbonTable;
+
+    public constructor(alias: string $alias, schema: string? $schema = null)
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_documents', alias: $alias, $schema: $schema);
+    }
+
+    init
+    {
+        $this->packageId = $this->carbonTable->column<int64>('package_id');
+        $this->name = $this->carbonTable->column<string>('name');
+        $this->base = $this->carbonTable->column<string>('base');
+        $this->body = $this->carbonTable->column<string>('body');
+        $this->etag = $this->carbonTable->column<string>('etag');
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+}
+
+/**
+ * What a query for `PackageDocument` models gathers: the field a query struct keeps.
+ */
+public type PackageDocumentRows = carbon::Rows<Pack::DB::Model::PackageDocument, int64, Pack::DB::Model::PackageDocumentTable>;
+
+/**
+ * A query for `PackageDocument` models. Declare a struct conforming to
+ * `carbon::Query<PackageDocument, …>` in its place to give it scopes of its own.
+ */
+public struct PackageDocumentQuery : carbon::Query<Pack::DB::Model::PackageDocument, PackageDocumentQuery>
+{
+    internal PackageDocumentRows $rows;
+
+    public constructor(carbon::Session $session)
+    {
+        $this->rows = PackageDocumentRows($session);
+    }
+
+    public function rows() : PackageDocumentRows&
+    {
+        return $this->rows;
+    }
+}
+
+/**
+ * The repository of `PackageDocument` models: writes and queries, nothing of its own. Declare a
+ * struct conforming to `carbon::Repository<PackageDocument, …>` in its place for finders and hooks.
+ */
+public struct PackageDocumentRepository : carbon::Repository<Pack::DB::Model::PackageDocument, Pack::DB::Model::PackageDocumentQuery, int64>, PackageDocumentWiring
+{
+    public carbon::Session $session;
+}
+
+/**
+ * What a repository of `PackageDocument` models reaches through carbon: its session and the model's
+ * store. A repository written by hand names it and keeps its session in `$session`:
+ * `PackageDocumentRepository : carbon::Repository<PackageDocument, …>, PackageDocumentWiring`.
+ */
+public interface PackageDocumentWiring
+{
+    /**
+     * The session the repository was built for.
+     */
+    function session() : carbon::Session
+    {
+        return $this->session;
+    }
+
+    /**
+     * The store of `PackageDocument` models, shared by every session.
+     */
+    function store() : carbon::Store<Pack::DB::Model::PackageDocument, int64, Pack::DB::Model::PackageDocumentTable>
+    {
+        carbon::Session $s = $this->session();
+        return $s->store<Pack::DB::Model::PackageDocument, int64, Pack::DB::Model::PackageDocumentTable>();
+    }
+}
+
+/**
+ * The columns of `package_events` and how `PackageEvent` maps onto them.
+ */
+#[atomic]
+public class PackageEventTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::PackageEvent, int64>
+{
+    public static hydrahon::Term<int64> $id = carbon::select::column<int64>('package_events', 'id');
+    public static hydrahon::Term<int64> $packageId = carbon::select::column<int64>('package_events', 'package_id');
+    public static hydrahon::Term<int64?> $versionId = carbon::select::column<int64?>('package_events', 'version_id');
+    public static hydrahon::Term<string> $kind = carbon::select::column<string>('package_events', 'kind');
+    public static hydrahon::Term<int64?> $actorId = carbon::select::column<int64?>('package_events', 'actor_id');
+    public static hydrahon::Term<string> $via = carbon::select::column<string>('package_events', 'via');
+    public static hydrahon::Term<string> $data = carbon::select::column<string>('package_events', 'data');
+    public static hydrahon::Term<hydrahon::DateTime?> $createdAt = carbon::select::column<hydrahon::DateTime?>('package_events', 'created_at');
+    private hydrahon::Table $carbonTable;
+
+    public constructor()
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_events');
+    }
+
+    /**
+     * The table under `$alias`, to join it, or join it twice: `$p = PackageEventTable::alias('p');`, then
+     * `$p->id`. `$schema` names the database for a table that lives in
+     * another one.
+     */
+    public static function alias(string $alias, schema: string? $schema = null) : PackageEventTableAlias
+    {
+        return PackageEventTableAlias(alias: $alias, schema: $schema);
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+
+    public const function fields() : array<hydrahon::Field>
+    {
+        array<hydrahon::Field> $out = [PackageEventTable::$id, PackageEventTable::$packageId, PackageEventTable::$versionId, PackageEventTable::$kind, PackageEventTable::$actorId, PackageEventTable::$via, PackageEventTable::$data, PackageEventTable::$createdAt];
+        return $out;
+    }
+
+    public const function keyIs(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageEventTable::$id == $key;
+    }
+
+    public const function keyIn(const array<int64>& $keys) : hydrahon::Term<bool>
+    {
+        return PackageEventTable::$id in $keys;
+    }
+
+    public const function keyAfter(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageEventTable::$id > $key;
+    }
+
+    public const function byKey() : hydrahon::Order
+    {
+        return PackageEventTable::$id->asc();
+    }
+
+    public const function created() : hydrahon::Order?
+    {
+        return PackageEventTable::$createdAt->asc();
+    }
+
+    public const function keyAt() : usize
+    {
+        return 0;
+    }
+
+    public const function generated() : bool
+    {
+        return true;
+    }
+
+    public const function keyOf(const Pack::DB::Model::PackageEvent& $m) : int64
+    {
+        return $m->id;
+    }
+
+    public const function read(const carbon::Cursor& $row, const carbon::select::Selected& $extra) : result<Pack::DB::Model::PackageEvent, carbon::Error>
+    {
+        int64 $c0 = guard $row->int(0) else { return .error(.column('id', carbon::Problem::of($row, 0))); }
+        int64 $c1 = guard $row->int(1) else { return .error(.column('package_id', carbon::Problem::of($row, 1))); }
+        int64? $c2 = null;
+        if (!$row->isNull(2)) {
+            int64 $v2 = guard $row->int(2) else { return .error(.column('version_id', carbon::Problem::of($row, 2))); }
+            $c2 = $v2;
+        }
+        string $c3 = guard $row->text(3) else { return .error(.column('kind', carbon::Problem::of($row, 3))); }
+        int64? $c4 = null;
+        if (!$row->isNull(4)) {
+            int64 $v4 = guard $row->int(4) else { return .error(.column('actor_id', carbon::Problem::of($row, 4))); }
+            $c4 = $v4;
+        }
+        string $c5 = guard $row->text(5) else { return .error(.column('via', carbon::Problem::of($row, 5))); }
+        string $c6 = guard $row->text(6) else { return .error(.column('data', carbon::Problem::of($row, 6))); }
+        std::time::timestamp? $c7 = null;
+        if (!$row->isNull(7)) {
+            hydrahon::DateTime $r7 = guard $row->datetime(7) else { return .error(.column('created_at', carbon::Problem::of($row, 7))); }
+            std::time::timestamp $v7 = guard carbon::codec::Instant()->decode($r7) else ($p) { return .error(.column('created_at', $p)); }
+            $c7 = $v7;
+        }
+        return .ok(Pack::DB::Model::PackageEvent($id: $c0, $packageId: $c1, $versionId: $c2, $kind: $c3, $actorId: $c4, $via: $c5, $data: $c6, $createdAt: $c7));
+    }
+
+    public const function snapshot(const Pack::DB::Model::PackageEvent& $m) : carbon::change::Snapshot
+    {
+        carbon::change::Snapshot $out = carbon::change::Snapshot();
+        int64 $s0 = $m->id;
+        $out->values[] = hydrahon::Value::from($s0);
+        int64 $s1 = $m->packageId;
+        $out->values[] = hydrahon::Value::from($s1);
+        int64? $s2 = $m->versionId;
+        $out->values[] = hydrahon::Value::from($s2);
+        string $s3 = $m->kind;
+        $out->values[] = hydrahon::Value::from($s3);
+        int64? $s4 = $m->actorId;
+        $out->values[] = hydrahon::Value::from($s4);
+        string $s5 = $m->via;
+        $out->values[] = hydrahon::Value::from($s5);
+        string $s6 = $m->data;
+        $out->values[] = hydrahon::Value::from($s6);
+        hydrahon::DateTime? $s7 = null;
+        if ($m->createdAt != null) {
+            std::time::timestamp $x7 = guard $m->createdAt;
+            $s7 = carbon::codec::Instant()->encode($x7);
+        }
+        $out->values[] = hydrahon::Value::from($s7);
+        return $out;
+    }
+
+    public const function write(const Pack::DB::Model::PackageEvent& $m, const carbon::change::Changes& $only, hydrahon::Values& $into) : void
+    {
+        if ($only->has(0)) {
+            int64 $s0 = $m->id;
+            $into[PackageEventTable::$id] = $s0;
+        }
+        if ($only->has(1)) {
+            int64 $s1 = $m->packageId;
+            $into[PackageEventTable::$packageId] = $s1;
+        }
+        if ($only->has(2)) {
+            int64? $s2 = $m->versionId;
+            $into[PackageEventTable::$versionId] = $s2;
+        }
+        if ($only->has(3)) {
+            string $s3 = $m->kind;
+            $into[PackageEventTable::$kind] = $s3;
+        }
+        if ($only->has(4)) {
+            int64? $s4 = $m->actorId;
+            $into[PackageEventTable::$actorId] = $s4;
+        }
+        if ($only->has(5)) {
+            string $s5 = $m->via;
+            $into[PackageEventTable::$via] = $s5;
+        }
+        if ($only->has(6)) {
+            string $s6 = $m->data;
+            $into[PackageEventTable::$data] = $s6;
+        }
+        if ($only->has(7)) {
+            hydrahon::DateTime? $s7 = null;
+            if ($m->createdAt != null) {
+                std::time::timestamp $x7 = guard $m->createdAt;
+                $s7 = carbon::codec::Instant()->encode($x7);
+            }
+            $into[PackageEventTable::$createdAt] = $s7;
+        }
+    }
+
+    public const function inserted(Pack::DB::Model::PackageEvent& $m, int64 $key) : void
+    {
+        $m->id = $key;
+    }
+
+    public const function link(Pack::DB::Model::PackageEvent& $m) : carbon::Link&
+    {
+        return $m->link;
+    }
+
+    public const function stamp(Pack::DB::Model::PackageEvent& $m, carbon::Event $event, std::time::timestamp $now) : void
+    {
+        if ($event == carbon::Event::creating) {
+            $m->createdAt = $now;
+        }
+    }
+
+    public const function trash(Pack::DB::Model::PackageEvent& $m, std::time::timestamp? $at) : bool
+    {
+        return false;
+    }
+
+    public const function trashed(const Pack::DB::Model::PackageEvent& $m) : std::time::timestamp?
+    {
+        return null;
+    }
+
+    public const function live() : hydrahon::Term<bool>?
+    {
+        return null;
+    }
+}
+
+/**
+ * `package_events` under an alias, from `PackageEventTable::alias`.
+ */
+#[atomic]
+public class PackageEventTableAlias : hydrahon::Source
+{
+    public const hydrahon::Term<int64> $id;
+    public const hydrahon::Term<int64> $packageId;
+    public const hydrahon::Term<int64?> $versionId;
+    public const hydrahon::Term<string> $kind;
+    public const hydrahon::Term<int64?> $actorId;
+    public const hydrahon::Term<string> $via;
+    public const hydrahon::Term<string> $data;
+    public const hydrahon::Term<hydrahon::DateTime?> $createdAt;
+    private hydrahon::Table $carbonTable;
+
+    public constructor(alias: string $alias, schema: string? $schema = null)
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_events', alias: $alias, $schema: $schema);
+    }
+
+    init
+    {
+        $this->id = $this->carbonTable->column<int64>('id');
+        $this->packageId = $this->carbonTable->column<int64>('package_id');
+        $this->versionId = $this->carbonTable->column<int64?>('version_id');
+        $this->kind = $this->carbonTable->column<string>('kind');
+        $this->actorId = $this->carbonTable->column<int64?>('actor_id');
+        $this->via = $this->carbonTable->column<string>('via');
+        $this->data = $this->carbonTable->column<string>('data');
+        $this->createdAt = $this->carbonTable->column<hydrahon::DateTime?>('created_at');
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+}
+
+/**
+ * What a query for `PackageEvent` models gathers: the field a query struct keeps.
+ */
+public type PackageEventRows = carbon::Rows<Pack::DB::Model::PackageEvent, int64, Pack::DB::Model::PackageEventTable>;
+
+/**
+ * A query for `PackageEvent` models. Declare a struct conforming to
+ * `carbon::Query<PackageEvent, …>` in its place to give it scopes of its own.
+ */
+public struct PackageEventQuery : carbon::Query<Pack::DB::Model::PackageEvent, PackageEventQuery>
+{
+    internal PackageEventRows $rows;
+
+    public constructor(carbon::Session $session)
+    {
+        $this->rows = PackageEventRows($session);
+    }
+
+    public function rows() : PackageEventRows&
+    {
+        return $this->rows;
+    }
+}
+
+/**
+ * The repository of `PackageEvent` models: writes and queries, nothing of its own. Declare a
+ * struct conforming to `carbon::Repository<PackageEvent, …>` in its place for finders and hooks.
+ */
+public struct PackageEventRepository : carbon::Repository<Pack::DB::Model::PackageEvent, Pack::DB::Model::PackageEventQuery, int64>, PackageEventWiring
+{
+    public carbon::Session $session;
+}
+
+/**
+ * What a repository of `PackageEvent` models reaches through carbon: its session and the model's
+ * store. A repository written by hand names it and keeps its session in `$session`:
+ * `PackageEventRepository : carbon::Repository<PackageEvent, …>, PackageEventWiring`.
+ */
+public interface PackageEventWiring
+{
+    /**
+     * The session the repository was built for.
+     */
+    function session() : carbon::Session
+    {
+        return $this->session;
+    }
+
+    /**
+     * The store of `PackageEvent` models, shared by every session.
+     */
+    function store() : carbon::Store<Pack::DB::Model::PackageEvent, int64, Pack::DB::Model::PackageEventTable>
+    {
+        carbon::Session $s = $this->session();
+        return $s->store<Pack::DB::Model::PackageEvent, int64, Pack::DB::Model::PackageEventTable>();
+    }
+}
+
+/**
+ * The columns of `package_stats` and how `PackageStat` maps onto them.
+ */
+#[atomic]
+public class PackageStatTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::PackageStat, int64>
+{
+    public static hydrahon::Term<int64> $packageId = carbon::select::column<int64>('package_stats', 'package_id');
+    public static hydrahon::Term<int64> $downloads = carbon::select::column<int64>('package_stats', 'downloads');
+    public static hydrahon::Term<int64> $recent = carbon::select::column<int64>('package_stats', 'recent');
+    public static hydrahon::Term<string> $spark = carbon::select::column<string>('package_stats', 'spark');
+    public static hydrahon::Term<int64> $dependents = carbon::select::column<int64>('package_stats', 'dependents');
+    public static hydrahon::Term<hydrahon::DateTime?> $rolledAt = carbon::select::column<hydrahon::DateTime?>('package_stats', 'rolled_at');
+    private hydrahon::Table $carbonTable;
+
+    public constructor()
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_stats');
+    }
+
+    /**
+     * The table under `$alias`, to join it, or join it twice: `$p = PackageStatTable::alias('p');`, then
+     * `$p->packageId`. `$schema` names the database for a table that lives in
+     * another one.
+     */
+    public static function alias(string $alias, schema: string? $schema = null) : PackageStatTableAlias
+    {
+        return PackageStatTableAlias(alias: $alias, schema: $schema);
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+
+    public const function fields() : array<hydrahon::Field>
+    {
+        array<hydrahon::Field> $out = [PackageStatTable::$packageId, PackageStatTable::$downloads, PackageStatTable::$recent, PackageStatTable::$spark, PackageStatTable::$dependents, PackageStatTable::$rolledAt];
+        return $out;
+    }
+
+    public const function keyIs(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageStatTable::$packageId == $key;
+    }
+
+    public const function keyIn(const array<int64>& $keys) : hydrahon::Term<bool>
+    {
+        return PackageStatTable::$packageId in $keys;
+    }
+
+    public const function keyAfter(int64 $key) : hydrahon::Term<bool>
+    {
+        return PackageStatTable::$packageId > $key;
+    }
+
+    public const function byKey() : hydrahon::Order
+    {
+        return PackageStatTable::$packageId->asc();
+    }
+
+    public const function keyAt() : usize
+    {
+        return 0;
+    }
+
+    public const function generated() : bool
+    {
+        return false;
+    }
+
+    public const function keyOf(const Pack::DB::Model::PackageStat& $m) : int64
+    {
+        return $m->packageId;
+    }
+
+    public const function read(const carbon::Cursor& $row, const carbon::select::Selected& $extra) : result<Pack::DB::Model::PackageStat, carbon::Error>
+    {
+        int64 $c0 = guard $row->int(0) else { return .error(.column('package_id', carbon::Problem::of($row, 0))); }
+        int64 $c1 = guard $row->int(1) else { return .error(.column('downloads', carbon::Problem::of($row, 1))); }
+        int64 $c2 = guard $row->int(2) else { return .error(.column('recent', carbon::Problem::of($row, 2))); }
+        string $c3 = guard $row->text(3) else { return .error(.column('spark', carbon::Problem::of($row, 3))); }
+        int64 $c4 = guard $row->int(4) else { return .error(.column('dependents', carbon::Problem::of($row, 4))); }
+        std::time::timestamp? $c5 = null;
+        if (!$row->isNull(5)) {
+            hydrahon::DateTime $r5 = guard $row->datetime(5) else { return .error(.column('rolled_at', carbon::Problem::of($row, 5))); }
+            std::time::timestamp $v5 = guard carbon::codec::Instant()->decode($r5) else ($p) { return .error(.column('rolled_at', $p)); }
+            $c5 = $v5;
+        }
+        return .ok(Pack::DB::Model::PackageStat($packageId: $c0, $downloads: $c1, $recent: $c2, $spark: $c3, $dependents: $c4, $rolledAt: $c5));
+    }
+
+    public const function snapshot(const Pack::DB::Model::PackageStat& $m) : carbon::change::Snapshot
+    {
+        carbon::change::Snapshot $out = carbon::change::Snapshot();
+        int64 $s0 = $m->packageId;
+        $out->values[] = hydrahon::Value::from($s0);
+        int64 $s1 = $m->downloads;
+        $out->values[] = hydrahon::Value::from($s1);
+        int64 $s2 = $m->recent;
+        $out->values[] = hydrahon::Value::from($s2);
+        string $s3 = $m->spark;
+        $out->values[] = hydrahon::Value::from($s3);
+        int64 $s4 = $m->dependents;
+        $out->values[] = hydrahon::Value::from($s4);
+        hydrahon::DateTime? $s5 = null;
+        if ($m->rolledAt != null) {
+            std::time::timestamp $x5 = guard $m->rolledAt;
+            $s5 = carbon::codec::Instant()->encode($x5);
+        }
+        $out->values[] = hydrahon::Value::from($s5);
+        return $out;
+    }
+
+    public const function write(const Pack::DB::Model::PackageStat& $m, const carbon::change::Changes& $only, hydrahon::Values& $into) : void
+    {
+        if ($only->has(0)) {
+            int64 $s0 = $m->packageId;
+            $into[PackageStatTable::$packageId] = $s0;
+        }
+        if ($only->has(1)) {
+            int64 $s1 = $m->downloads;
+            $into[PackageStatTable::$downloads] = $s1;
+        }
+        if ($only->has(2)) {
+            int64 $s2 = $m->recent;
+            $into[PackageStatTable::$recent] = $s2;
+        }
+        if ($only->has(3)) {
+            string $s3 = $m->spark;
+            $into[PackageStatTable::$spark] = $s3;
+        }
+        if ($only->has(4)) {
+            int64 $s4 = $m->dependents;
+            $into[PackageStatTable::$dependents] = $s4;
+        }
+        if ($only->has(5)) {
+            hydrahon::DateTime? $s5 = null;
+            if ($m->rolledAt != null) {
+                std::time::timestamp $x5 = guard $m->rolledAt;
+                $s5 = carbon::codec::Instant()->encode($x5);
+            }
+            $into[PackageStatTable::$rolledAt] = $s5;
+        }
+    }
+
+    public const function inserted(Pack::DB::Model::PackageStat& $m, int64 $key) : void
+    {
+    }
+
+    public const function link(Pack::DB::Model::PackageStat& $m) : carbon::Link&
+    {
+        return $m->link;
+    }
+
+    public const function stamp(Pack::DB::Model::PackageStat& $m, carbon::Event $event, std::time::timestamp $now) : void
+    {
+    }
+
+    public const function trash(Pack::DB::Model::PackageStat& $m, std::time::timestamp? $at) : bool
+    {
+        return false;
+    }
+
+    public const function trashed(const Pack::DB::Model::PackageStat& $m) : std::time::timestamp?
+    {
+        return null;
+    }
+
+    public const function live() : hydrahon::Term<bool>?
+    {
+        return null;
+    }
+}
+
+/**
+ * `package_stats` under an alias, from `PackageStatTable::alias`.
+ */
+#[atomic]
+public class PackageStatTableAlias : hydrahon::Source
+{
+    public const hydrahon::Term<int64> $packageId;
+    public const hydrahon::Term<int64> $downloads;
+    public const hydrahon::Term<int64> $recent;
+    public const hydrahon::Term<string> $spark;
+    public const hydrahon::Term<int64> $dependents;
+    public const hydrahon::Term<hydrahon::DateTime?> $rolledAt;
+    private hydrahon::Table $carbonTable;
+
+    public constructor(alias: string $alias, schema: string? $schema = null)
+    {
+        $this->carbonTable = hydrahon::Table(name: 'package_stats', alias: $alias, $schema: $schema);
+    }
+
+    init
+    {
+        $this->packageId = $this->carbonTable->column<int64>('package_id');
+        $this->downloads = $this->carbonTable->column<int64>('downloads');
+        $this->recent = $this->carbonTable->column<int64>('recent');
+        $this->spark = $this->carbonTable->column<string>('spark');
+        $this->dependents = $this->carbonTable->column<int64>('dependents');
+        $this->rolledAt = $this->carbonTable->column<hydrahon::DateTime?>('rolled_at');
+    }
+
+    public const function table() : hydrahon::Table
+    {
+        return $this->carbonTable;
+    }
+}
+
+/**
+ * What a query for `PackageStat` models gathers: the field a query struct keeps.
+ */
+public type PackageStatRows = carbon::Rows<Pack::DB::Model::PackageStat, int64, Pack::DB::Model::PackageStatTable>;
+
+/**
+ * A query for `PackageStat` models. Declare a struct conforming to
+ * `carbon::Query<PackageStat, …>` in its place to give it scopes of its own.
+ */
+public struct PackageStatQuery : carbon::Query<Pack::DB::Model::PackageStat, PackageStatQuery>
+{
+    internal PackageStatRows $rows;
+
+    public constructor(carbon::Session $session)
+    {
+        $this->rows = PackageStatRows($session);
+    }
+
+    public function rows() : PackageStatRows&
+    {
+        return $this->rows;
+    }
+}
+
+/**
+ * The repository of `PackageStat` models: writes and queries, nothing of its own. Declare a
+ * struct conforming to `carbon::Repository<PackageStat, …>` in its place for finders and hooks.
+ */
+public struct PackageStatRepository : carbon::Repository<Pack::DB::Model::PackageStat, Pack::DB::Model::PackageStatQuery, int64>, PackageStatWiring
+{
+    public carbon::Session $session;
+}
+
+/**
+ * What a repository of `PackageStat` models reaches through carbon: its session and the model's
+ * store. A repository written by hand names it and keeps its session in `$session`:
+ * `PackageStatRepository : carbon::Repository<PackageStat, …>, PackageStatWiring`.
+ */
+public interface PackageStatWiring
+{
+    /**
+     * The session the repository was built for.
+     */
+    function session() : carbon::Session
+    {
+        return $this->session;
+    }
+
+    /**
+     * The store of `PackageStat` models, shared by every session.
+     */
+    function store() : carbon::Store<Pack::DB::Model::PackageStat, int64, Pack::DB::Model::PackageStatTable>
+    {
+        carbon::Session $s = $this->session();
+        return $s->store<Pack::DB::Model::PackageStat, int64, Pack::DB::Model::PackageStatTable>();
     }
 }
 
@@ -2303,6 +3141,7 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
     public static hydrahon::Term<string> $codeloadUrl = carbon::select::column<string>('versions', 'codeload_url');
     public static hydrahon::Term<string> $archiveSha256 = carbon::select::column<string>('versions', 'archive_sha256');
     public static hydrahon::Term<string> $treeSha256 = carbon::select::column<string>('versions', 'tree_sha256');
+    public static hydrahon::Term<int64?> $archiveBytes = carbon::select::column<int64?>('versions', 'archive_bytes');
     public static hydrahon::Term<string> $path = carbon::select::column<string>('versions', 'path');
     public static hydrahon::Term<bool> $yanked = carbon::select::column<bool>('versions', 'yanked');
     public static hydrahon::Term<string> $yankedReason = carbon::select::column<string>('versions', 'yanked_reason');
@@ -2333,7 +3172,7 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
 
     public const function fields() : array<hydrahon::Field>
     {
-        array<hydrahon::Field> $out = [VersionTable::$id, VersionTable::$packageId, VersionTable::$version, VersionTable::$major, VersionTable::$minor, VersionTable::$patch, VersionTable::$pre, VersionTable::$tag, VersionTable::$rev, VersionTable::$echoc, VersionTable::$license, VersionTable::$requires, VersionTable::$tools, VersionTable::$codeloadUrl, VersionTable::$archiveSha256, VersionTable::$treeSha256, VersionTable::$path, VersionTable::$yanked, VersionTable::$yankedReason, VersionTable::$publishedBy, VersionTable::$createdAt, VersionTable::$updatedAt];
+        array<hydrahon::Field> $out = [VersionTable::$id, VersionTable::$packageId, VersionTable::$version, VersionTable::$major, VersionTable::$minor, VersionTable::$patch, VersionTable::$pre, VersionTable::$tag, VersionTable::$rev, VersionTable::$echoc, VersionTable::$license, VersionTable::$requires, VersionTable::$tools, VersionTable::$codeloadUrl, VersionTable::$archiveSha256, VersionTable::$treeSha256, VersionTable::$archiveBytes, VersionTable::$path, VersionTable::$yanked, VersionTable::$yankedReason, VersionTable::$publishedBy, VersionTable::$createdAt, VersionTable::$updatedAt];
         return $out;
     }
 
@@ -2399,27 +3238,32 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
         string $c13 = guard $row->text(13) else { return .error(.column('codeload_url', carbon::Problem::of($row, 13))); }
         string $c14 = guard $row->text(14) else { return .error(.column('archive_sha256', carbon::Problem::of($row, 14))); }
         string $c15 = guard $row->text(15) else { return .error(.column('tree_sha256', carbon::Problem::of($row, 15))); }
-        string $c16 = guard $row->text(16) else { return .error(.column('path', carbon::Problem::of($row, 16))); }
-        bool $c17 = guard $row->bool(17) else { return .error(.column('yanked', carbon::Problem::of($row, 17))); }
-        string $c18 = guard $row->text(18) else { return .error(.column('yanked_reason', carbon::Problem::of($row, 18))); }
-        int64? $c19 = null;
-        if (!$row->isNull(19)) {
-            int64 $v19 = guard $row->int(19) else { return .error(.column('published_by', carbon::Problem::of($row, 19))); }
-            $c19 = $v19;
+        int64? $c16 = null;
+        if (!$row->isNull(16)) {
+            int64 $v16 = guard $row->int(16) else { return .error(.column('archive_bytes', carbon::Problem::of($row, 16))); }
+            $c16 = $v16;
         }
-        std::time::timestamp? $c20 = null;
+        string $c17 = guard $row->text(17) else { return .error(.column('path', carbon::Problem::of($row, 17))); }
+        bool $c18 = guard $row->bool(18) else { return .error(.column('yanked', carbon::Problem::of($row, 18))); }
+        string $c19 = guard $row->text(19) else { return .error(.column('yanked_reason', carbon::Problem::of($row, 19))); }
+        int64? $c20 = null;
         if (!$row->isNull(20)) {
-            hydrahon::DateTime $r20 = guard $row->datetime(20) else { return .error(.column('created_at', carbon::Problem::of($row, 20))); }
-            std::time::timestamp $v20 = guard carbon::codec::Instant()->decode($r20) else ($p) { return .error(.column('created_at', $p)); }
+            int64 $v20 = guard $row->int(20) else { return .error(.column('published_by', carbon::Problem::of($row, 20))); }
             $c20 = $v20;
         }
         std::time::timestamp? $c21 = null;
         if (!$row->isNull(21)) {
-            hydrahon::DateTime $r21 = guard $row->datetime(21) else { return .error(.column('updated_at', carbon::Problem::of($row, 21))); }
-            std::time::timestamp $v21 = guard carbon::codec::Instant()->decode($r21) else ($p) { return .error(.column('updated_at', $p)); }
+            hydrahon::DateTime $r21 = guard $row->datetime(21) else { return .error(.column('created_at', carbon::Problem::of($row, 21))); }
+            std::time::timestamp $v21 = guard carbon::codec::Instant()->decode($r21) else ($p) { return .error(.column('created_at', $p)); }
             $c21 = $v21;
         }
-        return .ok(Pack::DB::Model::Version($id: $c0, $packageId: $c1, $version: $c2, $major: $c3, $minor: $c4, $patch: $c5, $pre: $c6, $tag: $c7, $rev: $c8, $echoc: $c9, $license: $c10, $requires: $c11, $tools: $c12, $codeloadUrl: $c13, $archiveSha256: $c14, $treeSha256: $c15, $path: $c16, $yanked: $c17, $yankedReason: $c18, $publishedBy: $c19, $createdAt: $c20, $updatedAt: $c21));
+        std::time::timestamp? $c22 = null;
+        if (!$row->isNull(22)) {
+            hydrahon::DateTime $r22 = guard $row->datetime(22) else { return .error(.column('updated_at', carbon::Problem::of($row, 22))); }
+            std::time::timestamp $v22 = guard carbon::codec::Instant()->decode($r22) else ($p) { return .error(.column('updated_at', $p)); }
+            $c22 = $v22;
+        }
+        return .ok(Pack::DB::Model::Version($id: $c0, $packageId: $c1, $version: $c2, $major: $c3, $minor: $c4, $patch: $c5, $pre: $c6, $tag: $c7, $rev: $c8, $echoc: $c9, $license: $c10, $requires: $c11, $tools: $c12, $codeloadUrl: $c13, $archiveSha256: $c14, $treeSha256: $c15, $archiveBytes: $c16, $path: $c17, $yanked: $c18, $yankedReason: $c19, $publishedBy: $c20, $createdAt: $c21, $updatedAt: $c22));
     }
 
     public const function snapshot(const Pack::DB::Model::Version& $m) : carbon::change::Snapshot
@@ -2457,26 +3301,28 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
         $out->values[] = hydrahon::Value::from($s14);
         string $s15 = $m->treeSha256;
         $out->values[] = hydrahon::Value::from($s15);
-        string $s16 = $m->path;
+        int64? $s16 = $m->archiveBytes;
         $out->values[] = hydrahon::Value::from($s16);
-        bool $s17 = $m->yanked;
+        string $s17 = $m->path;
         $out->values[] = hydrahon::Value::from($s17);
-        string $s18 = $m->yankedReason;
+        bool $s18 = $m->yanked;
         $out->values[] = hydrahon::Value::from($s18);
-        int64? $s19 = $m->publishedBy;
+        string $s19 = $m->yankedReason;
         $out->values[] = hydrahon::Value::from($s19);
-        hydrahon::DateTime? $s20 = null;
-        if ($m->createdAt != null) {
-            std::time::timestamp $x20 = guard $m->createdAt;
-            $s20 = carbon::codec::Instant()->encode($x20);
-        }
+        int64? $s20 = $m->publishedBy;
         $out->values[] = hydrahon::Value::from($s20);
         hydrahon::DateTime? $s21 = null;
-        if ($m->updatedAt != null) {
-            std::time::timestamp $x21 = guard $m->updatedAt;
+        if ($m->createdAt != null) {
+            std::time::timestamp $x21 = guard $m->createdAt;
             $s21 = carbon::codec::Instant()->encode($x21);
         }
         $out->values[] = hydrahon::Value::from($s21);
+        hydrahon::DateTime? $s22 = null;
+        if ($m->updatedAt != null) {
+            std::time::timestamp $x22 = guard $m->updatedAt;
+            $s22 = carbon::codec::Instant()->encode($x22);
+        }
+        $out->values[] = hydrahon::Value::from($s22);
         return $out;
     }
 
@@ -2547,36 +3393,40 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
             $into[VersionTable::$treeSha256] = $s15;
         }
         if ($only->has(16)) {
-            string $s16 = $m->path;
-            $into[VersionTable::$path] = $s16;
+            int64? $s16 = $m->archiveBytes;
+            $into[VersionTable::$archiveBytes] = $s16;
         }
         if ($only->has(17)) {
-            bool $s17 = $m->yanked;
-            $into[VersionTable::$yanked] = $s17;
+            string $s17 = $m->path;
+            $into[VersionTable::$path] = $s17;
         }
         if ($only->has(18)) {
-            string $s18 = $m->yankedReason;
-            $into[VersionTable::$yankedReason] = $s18;
+            bool $s18 = $m->yanked;
+            $into[VersionTable::$yanked] = $s18;
         }
         if ($only->has(19)) {
-            int64? $s19 = $m->publishedBy;
-            $into[VersionTable::$publishedBy] = $s19;
+            string $s19 = $m->yankedReason;
+            $into[VersionTable::$yankedReason] = $s19;
         }
         if ($only->has(20)) {
-            hydrahon::DateTime? $s20 = null;
-            if ($m->createdAt != null) {
-                std::time::timestamp $x20 = guard $m->createdAt;
-                $s20 = carbon::codec::Instant()->encode($x20);
-            }
-            $into[VersionTable::$createdAt] = $s20;
+            int64? $s20 = $m->publishedBy;
+            $into[VersionTable::$publishedBy] = $s20;
         }
         if ($only->has(21)) {
             hydrahon::DateTime? $s21 = null;
-            if ($m->updatedAt != null) {
-                std::time::timestamp $x21 = guard $m->updatedAt;
+            if ($m->createdAt != null) {
+                std::time::timestamp $x21 = guard $m->createdAt;
                 $s21 = carbon::codec::Instant()->encode($x21);
             }
-            $into[VersionTable::$updatedAt] = $s21;
+            $into[VersionTable::$createdAt] = $s21;
+        }
+        if ($only->has(22)) {
+            hydrahon::DateTime? $s22 = null;
+            if ($m->updatedAt != null) {
+                std::time::timestamp $x22 = guard $m->updatedAt;
+                $s22 = carbon::codec::Instant()->encode($x22);
+            }
+            $into[VersionTable::$updatedAt] = $s22;
         }
     }
 
@@ -2636,6 +3486,7 @@ public class VersionTableAlias : hydrahon::Source
     public const hydrahon::Term<string> $codeloadUrl;
     public const hydrahon::Term<string> $archiveSha256;
     public const hydrahon::Term<string> $treeSha256;
+    public const hydrahon::Term<int64?> $archiveBytes;
     public const hydrahon::Term<string> $path;
     public const hydrahon::Term<bool> $yanked;
     public const hydrahon::Term<string> $yankedReason;
@@ -2667,6 +3518,7 @@ public class VersionTableAlias : hydrahon::Source
         $this->codeloadUrl = $this->carbonTable->column<string>('codeload_url');
         $this->archiveSha256 = $this->carbonTable->column<string>('archive_sha256');
         $this->treeSha256 = $this->carbonTable->column<string>('tree_sha256');
+        $this->archiveBytes = $this->carbonTable->column<int64?>('archive_bytes');
         $this->path = $this->carbonTable->column<string>('path');
         $this->yanked = $this->carbonTable->column<bool>('yanked');
         $this->yankedReason = $this->carbonTable->column<string>('yanked_reason');
@@ -2755,6 +3607,9 @@ public struct Carbon
         guard $db->register<Pack::DB::Model::HandoffRepository>() else ($e) { return .error($e); }
         guard $db->register<Pack::DB::Model::ImportRunRepository>() else ($e) { return .error($e); }
         guard $db->register<Pack::DB::Model::PackageRepository>() else ($e) { return .error($e); }
+        guard $db->register<Pack::DB::Model::PackageDocumentRepository>() else ($e) { return .error($e); }
+        guard $db->register<Pack::DB::Model::PackageEventRepository>() else ($e) { return .error($e); }
+        guard $db->register<Pack::DB::Model::PackageStatRepository>() else ($e) { return .error($e); }
         guard $db->register<Pack::DB::Model::UserRepository>() else ($e) { return .error($e); }
         guard $db->register<Pack::DB::Model::VendorRepository>() else ($e) { return .error($e); }
         guard $db->register<Pack::DB::Model::VersionRepository>() else ($e) { return .error($e); }
@@ -2786,6 +3641,15 @@ public struct Carbon
         if (!$db->has<Pack::DB::Model::PackageRepository>()) {
             $missing[] = 'Pack::DB::Model::PackageRepository';
         }
+        if (!$db->has<Pack::DB::Model::PackageDocumentRepository>()) {
+            $missing[] = 'Pack::DB::Model::PackageDocumentRepository';
+        }
+        if (!$db->has<Pack::DB::Model::PackageEventRepository>()) {
+            $missing[] = 'Pack::DB::Model::PackageEventRepository';
+        }
+        if (!$db->has<Pack::DB::Model::PackageStatRepository>()) {
+            $missing[] = 'Pack::DB::Model::PackageStatRepository';
+        }
         if (!$db->has<Pack::DB::Model::UserRepository>()) {
             $missing[] = 'Pack::DB::Model::UserRepository';
         }
@@ -2803,6 +3667,9 @@ public struct Carbon
         $db->store<Pack::DB::Model::Handoff, int64, Pack::DB::Model::HandoffTable>();
         $db->store<Pack::DB::Model::ImportRun, int64, Pack::DB::Model::ImportRunTable>();
         $db->store<Pack::DB::Model::Package, int64, Pack::DB::Model::PackageTable>();
+        $db->store<Pack::DB::Model::PackageDocument, int64, Pack::DB::Model::PackageDocumentTable>();
+        $db->store<Pack::DB::Model::PackageEvent, int64, Pack::DB::Model::PackageEventTable>();
+        $db->store<Pack::DB::Model::PackageStat, int64, Pack::DB::Model::PackageStatTable>();
         $db->store<Pack::DB::Model::User, int64, Pack::DB::Model::UserTable>();
         $db->store<Pack::DB::Model::Vendor, int64, Pack::DB::Model::VendorTable>();
         $db->store<Pack::DB::Model::Version, int64, Pack::DB::Model::VersionTable>();
@@ -2832,6 +3699,12 @@ public struct Carbon
             carbon::migrate::Step('20261207100600_create_api_tokens', Pack::DB::Migration::CreateApiTokens(), true),
             carbon::migrate::Step('20261207100700_create_handoffs', Pack::DB::Migration::CreateHandoffs(), true),
             carbon::migrate::Step('20261208100000_add_version_tools', Pack::DB::Migration::AddVersionTools(), true),
+            carbon::migrate::Step('20261208120000_create_download_rollups', Pack::DB::Migration::CreateDownloadRollups(), true),
+            carbon::migrate::Step('20261208120100_create_package_stats', Pack::DB::Migration::CreatePackageStats(), true),
+            carbon::migrate::Step('20261208120200_create_dependencies', Pack::DB::Migration::CreateDependencies(), true),
+            carbon::migrate::Step('20261208120300_create_package_events', Pack::DB::Migration::CreatePackageEvents(), true),
+            carbon::migrate::Step('20261208120400_create_package_documents', Pack::DB::Migration::CreatePackageDocuments(), true),
+            carbon::migrate::Step('20261208120500_tune_indexes', Pack::DB::Migration::TuneIndexes(), true),
         ];
         return $out;
     }

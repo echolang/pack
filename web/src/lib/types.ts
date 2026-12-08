@@ -69,6 +69,9 @@ export interface PackageDetail extends Summary {
   vendor: string
   siblings: string[]
   versions: Version[]
+  downloads_30d: number
+  /** Packages whose latest stable version requires this one. */
+  dependents: number
 }
 
 export interface Stats {

@@ -22,10 +22,29 @@ public class Caller
 
     public bool $token = false;
 
+    /**
+     * Whether the token session's client said it runs in CI: epack does, in the publish action.
+     */
+    public bool $ci = false;
+
     public constructor(User $user, nexus::auth::Identity $session)
     {
         $this->user = $user;
         $this->session = $session;
+    }
+
+    /**
+     * How the caller asks, as PackageEvent and ImportRun keep it: `web`, `token` or `ci`.
+     */
+    public const function via() : string
+    {
+        if (!$this->token) {
+            return 'web';
+        }
+        if ($this->ci) {
+            return 'ci';
+        }
+        return 'token';
     }
 
     /**

@@ -1,0 +1,236 @@
+namespace Pack::Services;
+
+use Pack::DB::Model::DownloadRepository;
+use Pack::Support::Agent;
+
+/**
+ * The one writer of the download counts. Whatever counted them (a process's DownloadBuffer
+ * today), `record` adds a batch to every table that keeps them, in one transaction:
+ *
+ * - `downloads`: per version and day
+ * - `package_downloads`: per package and day, what the charts and the sparklines read
+ * - `package_download_facets`: per package and month, by echoc `major.minor` and by platform
+ * - `registry_downloads`: per day for the whole registry, in total (`all`), by full echoc version
+ *   and by platform
+ * - `package_stats.downloads`: each package's total
+ */
+public class DownloadSink
+{
+    /**
+     * Rows per statement.
+     */
+    public const usize CHUNK = 500;
+
+    private DownloadRepository $downloads;
+
+    public constructor(DownloadRepository $downloads)
+    {
+        $this->downloads = $downloads;
+    }
+
+    public function record(const array<Tally>& $tallies) : status<carbon::Error>
+    {
+        if ($tallies->count() == 0) {
+            return .ok;
+        }
+        // summed per row first: a statement may not touch one row twice
+        map<string, int64> $versions = map<string, int64>();
+        map<string, int64> $packages = map<string, int64>();
+        map<string, int64> $facets = map<string, int64>();
+        map<string, int64> $registry = map<string, int64>();
+        map<string, int64> $totals = map<string, int64>();
+        foreach ($tallies as const &$t) {
+            string $month = "{$t->day->sub(0, 7)}-01";
+            bump($versions, "{$t->packageId} {$t->versionId} {$t->day}", $t->count);
+            bump($packages, "{$t->packageId} {$t->day}", $t->count);
+            string $minor = Agent::minor($t->echoc);
+            bump($facets, "{$t->packageId} {$month} echoc {$minor}", $t->count);
+            bump($facets, "{$t->packageId} {$month} platform {$t->platform}", $t->count);
+            bump($registry, "{$t->day} all -", $t->count);
+            bump($registry, "{$t->day} echoc {$t->echoc}", $t->count);
+            bump($registry, "{$t->day} platform {$t->platform}", $t->count);
+            bump($totals, "{$t->packageId}", $t->count);
+        }
+        carbon::Connection $c = $this->downloads->connection();
+        return $c->transaction(function() : status<carbon::Error> {
+            try perVersion($c, $versions);
+            try perPackage($c, $packages);
+            try perFacet($c, $facets);
+            try perRegistry($c, $registry);
+            try totals($c, $totals);
+            return .ok;
+        });
+    }
+}
+
+internal function bump(map<string, int64>& $m, const string& $key, int64 $n) : void
+{
+    int64 $before = 0;
+    if ($m->has($key)) {
+        $before = $m->get($key);
+    }
+    $m[$key] = $before + $n;
+}
+
+internal function day(const string& $d) : hydrahon::Term<hydrahon::Date>
+{
+    return hydrahon::raw<hydrahon::Date>('CAST(? AS date)', [hydrahon::Value::text($d)]);
+}
+
+internal function id(const string& $s) : int64
+{
+    return str::int($s) ?? 0;
+}
+
+internal function perVersion(carbon::Connection $c, const map<string, int64>& $m) : status<carbon::Error>
+{
+    hydrahon::Table $t = hydrahon::Table(name: 'downloads');
+    hydrahon::Term<int64> $pid = $t->column<int64>('package_id');
+    hydrahon::Term<int64> $vid = $t->column<int64>('version_id');
+    hydrahon::Term<hydrahon::Date> $on = $t->column<hydrahon::Date>('day');
+    hydrahon::Term<int64> $count = $t->column<int64>('count');
+    hydrahon::Insert $q = hydrahon::Insert(into: $t);
+    usize $rows = 0;
+    foreach ($m as $key => $n) {
+        array<string> $f = str::split($key, ' ')->owned();
+        hydrahon::Values $row = hydrahon::Values();
+        $row[$pid] = id($f[0]);
+        $row[$vid] = id($f[1]);
+        $row[$on] = day($f[2]);
+        $row[$count] = $n;
+        $q->row(mv $row);
+        $rows++;
+        if ($rows == DownloadSink::CHUNK) {
+            try write($c, $q, [$vid, $on], $count);
+            $q = hydrahon::Insert(into: $t);
+            $rows = 0;
+        }
+    }
+    if ($rows > 0) {
+        try write($c, $q, [$vid, $on], $count);
+    }
+    return .ok;
+}
+
+internal function perPackage(carbon::Connection $c, const map<string, int64>& $m) : status<carbon::Error>
+{
+    hydrahon::Table $t = hydrahon::Table(name: 'package_downloads');
+    hydrahon::Term<int64> $pid = $t->column<int64>('package_id');
+    hydrahon::Term<hydrahon::Date> $on = $t->column<hydrahon::Date>('day');
+    hydrahon::Term<int64> $count = $t->column<int64>('count');
+    hydrahon::Insert $q = hydrahon::Insert(into: $t);
+    usize $rows = 0;
+    foreach ($m as $key => $n) {
+        array<string> $f = str::split($key, ' ')->owned();
+        hydrahon::Values $row = hydrahon::Values();
+        $row[$pid] = id($f[0]);
+        $row[$on] = day($f[1]);
+        $row[$count] = $n;
+        $q->row(mv $row);
+        $rows++;
+        if ($rows == DownloadSink::CHUNK) {
+            try write($c, $q, [$pid, $on], $count);
+            $q = hydrahon::Insert(into: $t);
+            $rows = 0;
+        }
+    }
+    if ($rows > 0) {
+        try write($c, $q, [$pid, $on], $count);
+    }
+    return .ok;
+}
+
+internal function perFacet(carbon::Connection $c, const map<string, int64>& $m) : status<carbon::Error>
+{
+    hydrahon::Table $t = hydrahon::Table(name: 'package_download_facets');
+    hydrahon::Term<int64> $pid = $t->column<int64>('package_id');
+    hydrahon::Term<hydrahon::Date> $month = $t->column<hydrahon::Date>('month');
+    hydrahon::Term<string> $facet = $t->column<string>('facet');
+    hydrahon::Term<string> $value = $t->column<string>('value');
+    hydrahon::Term<int64> $count = $t->column<int64>('count');
+    hydrahon::Insert $q = hydrahon::Insert(into: $t);
+    usize $rows = 0;
+    foreach ($m as $key => $n) {
+        array<string> $f = str::split($key, ' ')->owned();
+        hydrahon::Values $row = hydrahon::Values();
+        $row[$pid] = id($f[0]);
+        $row[$month] = day($f[1]);
+        $row[$facet] = $f[2];
+        $row[$value] = $f[3];
+        $row[$count] = $n;
+        $q->row(mv $row);
+        $rows++;
+        if ($rows == DownloadSink::CHUNK) {
+            try write($c, $q, [$pid, $month, $facet, $value], $count);
+            $q = hydrahon::Insert(into: $t);
+            $rows = 0;
+        }
+    }
+    if ($rows > 0) {
+        try write($c, $q, [$pid, $month, $facet, $value], $count);
+    }
+    return .ok;
+}
+
+internal function perRegistry(carbon::Connection $c, const map<string, int64>& $m) : status<carbon::Error>
+{
+    hydrahon::Table $t = hydrahon::Table(name: 'registry_downloads');
+    hydrahon::Term<hydrahon::Date> $on = $t->column<hydrahon::Date>('day');
+    hydrahon::Term<string> $facet = $t->column<string>('facet');
+    hydrahon::Term<string> $value = $t->column<string>('value');
+    hydrahon::Term<int64> $count = $t->column<int64>('count');
+    hydrahon::Insert $q = hydrahon::Insert(into: $t);
+    foreach ($m as $key => $n) {
+        array<string> $f = str::split($key, ' ')->owned();
+        hydrahon::Values $row = hydrahon::Values();
+        $row[$on] = day($f[0]);
+        $row[$facet] = $f[1];
+        // the total's value is empty, spelled `-` in the key
+        if ($f[2] == '-') {
+            $row[$value] = '';
+        } else {
+            $row[$value] = $f[2];
+        }
+        $row[$count] = $n;
+        $q->row(mv $row);
+    }
+    // a day has a few dozen values at most
+    return write($c, $q, [$on, $facet, $value], $count);
+}
+
+internal function totals(carbon::Connection $c, const map<string, int64>& $m) : status<carbon::Error>
+{
+    hydrahon::Table $t = hydrahon::Table(name: 'package_stats');
+    hydrahon::Term<int64> $pid = $t->column<int64>('package_id');
+    hydrahon::Term<int64> $downloads = $t->column<int64>('downloads');
+    hydrahon::Insert $q = hydrahon::Insert(into: $t);
+    usize $rows = 0;
+    foreach ($m as $key => $n) {
+        hydrahon::Values $row = hydrahon::Values();
+        $row[$pid] = id($key);
+        $row[$downloads] = $n;
+        $q->row(mv $row);
+        $rows++;
+        if ($rows == DownloadSink::CHUNK) {
+            try write($c, $q, [$pid], $downloads);
+            $q = hydrahon::Insert(into: $t);
+            $rows = 0;
+        }
+    }
+    if ($rows > 0) {
+        try write($c, $q, [$pid], $downloads);
+    }
+    return .ok;
+}
+
+/**
+ * Runs `$q`, adding its `$count` to the row's that is there when `$target` meets one.
+ */
+internal function write(carbon::Connection $c, hydrahon::Insert& $q, array<hydrahon::Expr> $target, hydrahon::Term<int64> $count) : status<carbon::Error>
+{
+    hydrahon::Values $bump = hydrahon::Values();
+    $bump[$count] = $count + hydrahon::excluded($count);
+    $q->conflict($target)->update(mv $bump);
+    try $c->exec($q);
+    return .ok;
+}

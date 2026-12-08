@@ -2,7 +2,7 @@ namespace Pack::Services;
 
 use std::time;
 use Pack::Config::PackConfig;
-use Pack::DB::Model::{ImportRun, ImportRunRepository, Package, PackageRepository, PackageTable, User, UserRepository, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
+use Pack::DB::Model::{ImportRun, ImportRunRepository, Package, PackageRepository, PackageStat, PackageStatRepository, PackageTable, User, UserRepository, Vendor, VendorRepository, VendorTable, Version, VersionRepository, VersionTable};
 use Pack::GitHub::{Account, GitHub, Repo, Tag};
 use Pack::Ingest::{Manifest, Unpacked};
 use Pack::Support::{Names, Semver, cut};
@@ -75,9 +75,15 @@ public class ImportService
     private GitHub $github;
     private Keys $keys;
     private PackConfig $config;
+    private PackageStatRepository $stats;
+    private PackageService $metadata;
+    private Journal $journal;
 
-    public constructor(PackageRepository $packages, VersionRepository $versions, VendorRepository $vendors, ImportRunRepository $runs, UserRepository $users, GitHub $github, Keys $keys, PackConfig $config)
+    public constructor(PackageRepository $packages, VersionRepository $versions, VendorRepository $vendors, ImportRunRepository $runs, UserRepository $users, GitHub $github, Keys $keys, PackConfig $config, PackageStatRepository $stats, PackageService $metadata, Journal $journal)
     {
+        $this->stats = $stats;
+        $this->metadata = $metadata;
+        $this->journal = $journal;
         $this->packages = $packages;
         $this->versions = $versions;
         $this->vendors = $vendors;
@@ -138,7 +144,7 @@ public class ImportService
      * under it, and so does any repository when `$admin` is that account, which the caller was
      * found to administer.
      */
-    public function register(const Registration& $in, const Repo& $repo, int64? $by, Account? $admin) : result<Package, nexus::Problem>
+    public function register(const Registration& $in, const Repo& $repo, const Actor& $by, Account? $admin) : result<Package, nexus::Problem>
     {
         if (!Names::path($in->path)) {
             return .error(nexus::Problem::field('path', 'format', 'a directory of the repository, like modules/http'));
@@ -158,7 +164,8 @@ public class ImportService
         if ($twice) {
             return .error(.conflict("that directory of {$repo->owner}/{$repo->name} is already a package"));
         }
-        Vendor $vendor = try $this->vendor(Names::vendor($name), $repo, $by, $admin);
+        bool $claimed = false;
+        Vendor $vendor = try $this->vendor(Names::vendor($name), $repo, $by->id, $admin, $claimed);
         Package $p = Package($name: $name, $repoOwner: $repo->owner, $repoName: $repo->name);
         $p->vendorId = $vendor->id;
         $p->repoId = $repo->id;
@@ -167,15 +174,24 @@ public class ImportService
         $p->homepage = cut($repo->homepage, 500);
         $p->license = $repo->license;
         $p->keywords = cut(str::join($repo->topics, ' '), 500);
-        $p->createdBy = $by;
+        $p->createdBy = $by->id;
         Package $made = try $this->packages->create($p);
+        PackageStat $s = PackageStat();
+        $s->packageId = $made->id;
+        try $this->stats->create($s);
+        try $this->journal->add($made->id, 'registered', $by);
+        if ($claimed) {
+            json::Value $data = json::object();
+            $data['vendor'] = json::str($vendor->name);
+            try $this->journal->add($made->id, 'vendor_claimed', $by, $data);
+        }
         return .ok($made);
     }
 
     /**
      * A run over `$repoId`'s tags, waiting to be performed: every tag, or the one `$tag`.
      */
-    public function queue(int64 $repoId, const string& $trigger, const string& $tag, bool $members, int64? $by) : result<ImportRun, nexus::Problem>
+    public function queue(int64 $repoId, const string& $trigger, const string& $tag, bool $members, const Actor& $by) : result<ImportRun, nexus::Problem>
     {
         Package? $any = try $this->packages->find()->where(PackageTable::$repoId == $repoId)->first();
         Package $p = guard $any else {
@@ -185,7 +201,8 @@ public class ImportService
         $run->repoId = $repoId;
         $run->tag = $tag;
         $run->members = $members;
-        $run->userId = $by;
+        $run->userId = $by->id;
+        $run->via = $by->via;
         ImportRun $made = try $this->runs->create($run);
         return .ok($made);
     }
@@ -399,7 +416,7 @@ public class ImportService
             string $named = "{$root->name}/";
             $named->append(str::lower($member));
             Registration $in = Registration($repository: $repo->owner, $path: $member, $name: $named);
-            result<Package, nexus::Problem> $made = $this->register($in, $repo, $run->userId, $admin);
+            result<Package, nexus::Problem> $made = $this->register($in, $repo, Actor($id: $run->userId, $via: $run->via), $admin);
             Package $p = guard $made else ($e) {
                 $run->log->append("members: {$member} stays out: {$e->detail(nexus::Mode::prod)}\n");
                 continue;
@@ -479,6 +496,7 @@ public class ImportService
                 $old->requires = json::dump($m->requires);
                 $old->tools = json::dump($m->tools);
                 try $this->versions->save($old);
+                try Graph::write($this->versions->connection(), $old->id, $old->requires, $old->tools ?? '[]');
                 $run->log->append("{$t->tag->name}: {$p->name} {$old->version} requires and tools read again\n");
                 continue;
             }
@@ -494,11 +512,17 @@ public class ImportService
             $v->tools = json::dump($m->tools);
             $v->path = $p->path;
             $v->publishedBy = $run->userId;
-            result<Version, carbon::Error> $made = $this->versions->create($v);
-            if ($made->failed()) {
+            $v->archiveBytes = $u->bytes;
+            Version $stored = guard $this->versions->create($v) else {
                 $run->log->append("{$t->tag->name}: {$p->name}: not stored\n");
                 continue;
-            }
+            };
+            try Graph::write($this->versions->connection(), $stored->id, $stored->requires, $stored->tools ?? '[]');
+            json::Value $data = json::object();
+            $data['version'] = json::str($stored->version);
+            $data['tag'] = json::str($stored->tag);
+            $data['run'] = json::int($run->id);
+            try $this->journal->add($p->id, 'published', Actor($id: $run->userId, $via: $run->via), $data, $versionId: $stored->id);
             $run->log->append("{$t->tag->name}: {$p->name} {$v->version} tree {$tree}\n");
             $run->added = $run->added + 1;
             bool $newer = true;
@@ -524,6 +548,11 @@ public class ImportService
             ->order(desc: VersionTable::$major)->order(desc: VersionTable::$minor)->order(desc: VersionTable::$patch)
             ->first();
         $p->latest = $top?->version ?? '';
+        $p->publishedAt = null;
+        if ($top != null) {
+            Version $newest = guard $top;
+            $p->publishedAt = $newest->createdAt;
+        }
         if ($imported != null) {
             Imported $i = guard $imported;
             if ($p->latest->empty() || $p->latest == $i->version->text()) {
@@ -541,6 +570,7 @@ public class ImportService
         }
         $p->syncedAt = time::timestamp::now();
         try $this->packages->save($p);
+        try $this->metadata->write($p);
         return .ok;
     }
 
@@ -549,7 +579,7 @@ public class ImportService
      * account's own repositories use it, and so does any repository when `$admin`, an account the
      * caller administers, is it. A new vendor is made for whichever of the two it is.
      */
-    internal function vendor(const string& $name, const Repo& $repo, int64? $by, Account? $admin) : result<Vendor, nexus::Problem>
+    internal function vendor(const string& $name, const Repo& $repo, int64? $by, Account? $admin, bool& $made) : result<Vendor, nexus::Problem>
     {
         Vendor? $found = try $this->vendors->find()->where(VendorTable::$name == $name)->first();
         if ($found != null) {
@@ -578,8 +608,9 @@ public class ImportService
             $v->githubOwner = $a->login;
             $v->githubOwnerId = $a->id;
         }
-        Vendor $made = try $this->vendors->create($v);
-        return .ok($made);
+        Vendor $created = try $this->vendors->create($v);
+        $made = true;
+        return .ok($created);
     }
 
     /**
@@ -589,49 +620,67 @@ public class ImportService
      */
     public function reread(const string& $name) : result<string, nexus::Problem>
     {
-        array<Package> $packages = [];
-        if ($name->empty()) {
-            array<Package> $every = try $this->packages->find()->order(asc: PackageTable::$name)->get();
-            $packages = mv $every;
-        } else {
+        string $log = '';
+        if (!$name->empty()) {
             Package? $one = try $this->packages->find()->where(PackageTable::$name == str::lower($name))->first();
             Package $p = guard $one else {
                 return .error(.notFound("the package {$name}"));
             };
-            $packages[] = $p;
+            try $this->rereadOne($p, $log);
+            return .ok($log);
         }
-        string $log = '';
-        foreach ($packages as const &$p) {
-            array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId == $p->id)->get();
-            foreach ($all as &$v) {
-                result<Unpacked, string> $got = Pack::Ingest::unpack($this->github, $v->codeloadUrl, $this->most());
-                Unpacked $u = guard $got else ($e) {
-                    $log->append("{$p->name} {$v->version}: {$e}\n");
-                    continue;
-                };
-                string $dir = $u->root;
-                if (!$v->path->empty()) {
-                    $dir = "{$u->root}/{$v->path}";
-                }
-                string $tree = Pack::Ingest::treeHash($dir) ?? '';
-                if ($tree != $v->treeSha256) {
-                    $log->append("{$p->name} {$v->version}: the tree hashes {$tree} now, not {$v->treeSha256}; left as it is\n");
-                    $u->remove();
-                    continue;
-                }
-                result<Manifest, string> $read = Manifest::read($this->config->echoc, $dir);
-                $u->remove();
-                Manifest $m = guard $read else ($e) {
-                    $log->append("{$p->name} {$v->version}: {$e}\n");
-                    continue;
-                };
-                $v->requires = json::dump($m->requires);
-                $v->tools = json::dump($m->tools);
-                try $this->versions->save($v);
-                $log->append("{$p->name} {$v->version}: {$v->requires} tools {$v->tools}\n");
+        // every package, a batch at a time
+        int64 $after = 0;
+        while (true) {
+            array<Package> $batch = try $this->packages->find()->where(PackageTable::$id > $after)->order(asc: PackageTable::$id)->limit(100)->get();
+            if ($batch->count() == 0) {
+                break;
+            }
+            foreach ($batch as const &$p) {
+                try $this->rereadOne($p, $log);
+                $after = $p->id;
             }
         }
         return .ok($log);
+    }
+
+    internal function rereadOne(const Package& $p, string& $log) : status<nexus::Problem>
+    {
+        array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId == $p->id)->get();
+        foreach ($all as &$v) {
+            result<Unpacked, string> $got = Pack::Ingest::unpack($this->github, $v->codeloadUrl, $this->most());
+            Unpacked $u = guard $got else ($e) {
+                $log->append("{$p->name} {$v->version}: {$e}\n");
+                continue;
+            };
+            string $dir = $u->root;
+            if (!$v->path->empty()) {
+                $dir = "{$u->root}/{$v->path}";
+            }
+            string $tree = Pack::Ingest::treeHash($dir) ?? '';
+            if ($tree != $v->treeSha256) {
+                $log->append("{$p->name} {$v->version}: the tree hashes {$tree} now, not {$v->treeSha256}; left as it is\n");
+                $u->remove();
+                continue;
+            }
+            result<Manifest, string> $read = Manifest::read($this->config->echoc, $dir);
+            $u->remove();
+            Manifest $m = guard $read else ($e) {
+                $log->append("{$p->name} {$v->version}: {$e}\n");
+                continue;
+            };
+            $v->requires = json::dump($m->requires);
+            $v->tools = json::dump($m->tools);
+            if ($v->archiveBytes == null) {
+                $v->archiveBytes = $u->bytes;
+            }
+            try $this->versions->save($v);
+            try Graph::write($this->versions->connection(), $v->id, $v->requires, $v->tools ?? '[]');
+            $log->append("{$p->name} {$v->version}: {$v->requires} tools {$v->tools}\n");
+        }
+        Package $fresh = $p;
+        try $this->metadata->write($fresh);
+        return .ok;
     }
 
     internal const function most() : int64

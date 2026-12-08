@@ -110,6 +110,16 @@ public class App : nexus::Extension
         return .ok;
     }
 
+    /**
+     * Writes the downloads counted since the last flush, once the last request is answered.
+     */
+    public function drain(nexus::Kernel $kernel) : void
+    {
+        nexus::Payload $payload = $kernel->background('drain', 'flush-downloads');
+        Pack::Tasks::flush($payload);
+        nexus::Kernel::finish($payload);
+    }
+
     public function commands(nexus::Commands& $cmds) : void
     {
         nexus::App::commands($cmds, $this->providers());

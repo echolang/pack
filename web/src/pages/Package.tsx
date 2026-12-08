@@ -325,6 +325,10 @@ function About({ pkg }: { pkg: PackageDetail }) {
         <Meta label="License">{pkg.license ? <span className="font-mono">{pkg.license}</span> : <span className="text-faint">not given</span>}</Meta>
         <Meta label="Downloads">
           <span className="font-mono tabular-nums">{count(pkg.downloads)}</span>
+          {pkg.downloads_30d > 0 && <span className="text-faint"> · {count(pkg.downloads_30d)} in 30 days</span>}
+        </Meta>
+        <Meta label="Used by">
+          {pkg.dependents > 0 ? plural(pkg.dependents, 'package') : <span className="text-faint">no packages yet</span>}
         </Meta>
         {pkg.updated_at && (
           <Meta label="Updated">

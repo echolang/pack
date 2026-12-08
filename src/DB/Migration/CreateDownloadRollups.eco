@@ -1,0 +1,58 @@
+namespace Pack::DB::Migration;
+
+/**
+ * The download counts beside the per-version ones: per package and day, per package and month by
+ * echoc and by platform, per day for the whole registry, and per version and month for what is
+ * folded away. Downloads counted before pack read the client count as `unknown`.
+ */
+#[carbon::migration: '20261208120000_create_download_rollups']
+public class CreateDownloadRollups : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->create(carbon::ddl::Table('package_downloads')
+            ->bigint('package_id')
+            ->date('day')
+            ->bigint('count', $default: 0)
+            ->primary(['package_id', 'day']));
+        try $m->create(carbon::ddl::Table('package_download_facets')
+            ->bigint('package_id')
+            ->date('month')
+            ->string('facet', 16)
+            ->string('value', 32)
+            ->bigint('count', $default: 0)
+            ->primary(['package_id', 'month', 'facet', 'value']));
+        try $m->create(carbon::ddl::Table('registry_downloads')
+            ->date('day')
+            ->string('facet', 16)
+            ->string('value', 32)
+            ->bigint('count', $default: 0)
+            ->primary(['day', 'facet', 'value']));
+        try $m->create(carbon::ddl::Table('version_downloads_monthly')
+            ->bigint('version_id')
+            ->date('month')
+            ->bigint('count', $default: 0)
+            ->primary(['version_id', 'month']));
+        try $m->run('INSERT INTO package_downloads (package_id, day, count) SELECT package_id, day, SUM(count) FROM downloads GROUP BY package_id, day');
+        try $m->run("INSERT INTO package_download_facets (package_id, month, facet, value, count)
+            SELECT package_id, CAST(date_trunc('month', day) AS date), f.facet, 'unknown', SUM(count)
+              FROM downloads CROSS JOIN (VALUES ('echoc'), ('platform')) AS f(facet)
+             GROUP BY 1, 2, 3");
+        try $m->run("INSERT INTO registry_downloads (day, facet, value, count)
+            SELECT day, f.facet, f.value, SUM(count)
+              FROM downloads CROSS JOIN (VALUES ('all', ''), ('echoc', 'unknown'), ('platform', 'unknown')) AS f(facet, value)
+             GROUP BY 1, 2, 3");
+        // package_downloads answers what this index was for
+        try $m->run('DROP INDEX IF EXISTS downloads_package_id_day_index');
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->run('CREATE INDEX IF NOT EXISTS downloads_package_id_day_index ON downloads (package_id, day)');
+        try $m->drop('version_downloads_monthly');
+        try $m->drop('registry_downloads');
+        try $m->drop('package_download_facets');
+        return $m->drop('package_downloads');
+    }
+}

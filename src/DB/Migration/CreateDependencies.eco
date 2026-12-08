@@ -1,0 +1,43 @@
+namespace Pack::DB::Migration;
+
+/**
+ * What each version requires, one row per requirement, beside the `requires` and `tools` JSON the
+ * protocol serves: so pack can ask who requires a package. `kind` is `requires`, or `tool` with
+ * the tool's name in `tool`; `source` is empty for a requirement resolved through the consumer's
+ * repositories, `git` for one fetched from git. Filled from every version pack lists.
+ */
+#[carbon::migration: '20261208120200_create_dependencies']
+public class CreateDependencies : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        try $m->create(carbon::ddl::Table('dependencies')
+            ->bigint('version_id')
+            ->string('kind', 10)
+            ->string('tool', 100, $default: '')
+            ->string('name', 200)
+            ->string('version', 100, $default: '')
+            ->string('source', 10, $default: '')
+            ->primary(['version_id', 'kind', 'tool', 'name'])
+            ->index(['name']));
+        try $m->run("INSERT INTO dependencies (version_id, kind, tool, name, version, source)
+            SELECT v.id, 'requires', '', left(lower(r->>'name'), 200), left(COALESCE(r->>'version', ''), 100), left(COALESCE(r->'source'->>'kind', ''), 10)
+              FROM versions v
+             CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(CAST(v.requires AS jsonb)) = 'array' THEN CAST(v.requires AS jsonb) ELSE CAST('[]' AS jsonb) END) AS r
+             WHERE COALESCE(r->>'name', '') <> ''
+            ON CONFLICT DO NOTHING");
+        try $m->run("INSERT INTO dependencies (version_id, kind, tool, name, version, source)
+            SELECT v.id, 'tool', left(COALESCE(t->>'name', ''), 100), left(lower(r->>'name'), 200), left(COALESCE(r->>'version', ''), 100), left(COALESCE(r->'source'->>'kind', ''), 10)
+              FROM versions v
+             CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(CAST(COALESCE(v.tools, '[]') AS jsonb)) = 'array' THEN CAST(COALESCE(v.tools, '[]') AS jsonb) ELSE CAST('[]' AS jsonb) END) AS t
+             CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t->'requires') = 'array' THEN t->'requires' ELSE CAST('[]' AS jsonb) END) AS r
+             WHERE COALESCE(r->>'name', '') <> ''
+            ON CONFLICT DO NOTHING");
+        return .ok;
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->drop('dependencies');
+    }
+}

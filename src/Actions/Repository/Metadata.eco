@@ -3,8 +3,8 @@ namespace Pack::Actions::Repository;
 use Pack::Services::PackageService;
 
 /**
- * `GET /p/{name}.json`: a package's versions, requirements and hashes, as epm reads them. A 404
- * tells epm to ask the next repository.
+ * `GET /p/{name}.json`: a package's versions, requirements and hashes, as epm reads them, served as
+ * stored. A 404 tells epm to ask the next repository.
  */
 public class Metadata : nexus::Action
 {
@@ -14,22 +14,18 @@ public class Metadata : nexus::Action
             return .error(.notFound('the package'));
         }
         string $name = string($rest->sub(0, $rest->size() - 5));
-        json::Value? $found = try $payload->get<PackageService>()->metadata($name);
-        json::Value $doc = guard $found else {
+        Pack::DB::Model::PackageDocument? $found = try $payload->get<PackageService>()->document($name);
+        Pack::DB::Model::PackageDocument $doc = guard $found else {
             return .error(.notFound("the package {$name}"));
         };
-        string $body = json::dump($doc);
-        string $digest = crypto::hex(crypto::sha256($body));
-        string $etag = '"';
-        $etag->append($digest->sub(0, 32));
-        $etag->append('"');
+        string $etag = $doc->etag;
         string $asked = $payload->request->header('If-None-Match') ?? '';
         if ($asked == $etag) {
             nexus::Response $same = nexus::Response(304);
             $same->header('ETag', $etag);
             return .ok($same);
         }
-        nexus::Response $r = nexus::Response(200, $body, type: 'application/json');
+        nexus::Response $r = nexus::Response(200, $doc->body, type: 'application/json');
         $r->header('ETag', $etag);
         shared($r, 60);
         return .ok($r);

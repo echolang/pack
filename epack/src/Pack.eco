@@ -86,7 +86,12 @@ public struct Pack
     {
         $r->header('Accept', 'application/json');
         string $v = version();
-        $r->header('User-Agent', "epack/{$v}");
+        // pack keeps whether a publish came from CI
+        if (std::env::has('CI')) {
+            $r->header('User-Agent', "epack/{$v} (ci)");
+        } else {
+            $r->header('User-Agent', "epack/{$v}");
+        }
         $r->timeout(60000);
         $r->connectTimeout(10000);
         curl::Response $res = guard curl::send($r) else ($e) {

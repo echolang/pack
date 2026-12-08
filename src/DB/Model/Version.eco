@@ -63,6 +63,11 @@ public class Version : carbon::Model<Version, VersionRepository>
 
     public string $treeSha256;
 
+    /**
+     * The archive's size; null for a version read before pack kept it.
+     */
+    public int64? $archiveBytes = null;
+
     public string $path = '';
 
     public bool $yanked = false;

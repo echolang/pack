@@ -28,17 +28,16 @@ function Shelf({ index, title, sort, note }: { index: string; title: string; sor
   )
 }
 
-/** The registry in numbers. pack keeps no archives, so it stores no bytes. */
+/** The registry in numbers. */
 function Stats() {
   const o = useOverview()
   const cells: [string, number | undefined][] = [
     ['Packages', o.data?.packages],
     ['Versions', o.data?.versions],
     ['Downloads / 30d', o.data?.downloads_30d],
-    ['Bytes stored', 0],
   ]
   return (
-    <dl className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4">
+    <dl className="grid grid-cols-3 gap-px border-b border-border bg-border">
       {cells.map(([label, n]) => (
         <div key={label} className="bg-background px-4 py-3 sm:px-6">
           <dt className="lbl text-faint">{label}</dt>

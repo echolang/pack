@@ -412,7 +412,8 @@ public class ImportService
     }
 
     /**
-     * Which versions every package has already.
+     * Which versions every package has already. One read before pack kept its tools is not: its tag
+     * is read again, and `tag` brings its requires and tools up to date.
      */
     internal function stored(const array<Package>& $packages) : result<map<int64, map<string, bool>>, nexus::Problem>
     {
@@ -423,6 +424,9 @@ public class ImportService
         array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId in $ids)->get();
         map<int64, map<string, bool>> $out = map<int64, map<string, bool>>();
         foreach ($all as const &$v) {
+            if ($v->tools == null) {
+                continue;
+            }
             if (!$out->has($v->packageId)) {
                 $out[$v->packageId] = map<string, bool>();
             }
@@ -463,6 +467,21 @@ public class ImportService
                 $run->log->append("{$t->tag->name}: {$p->name}: the tree could not be hashed\n");
                 continue;
             };
+            int64 $pid = $p->id;
+            string $spelled = $t->version->text();
+            Version? $known = try $this->versions->find()->where(VersionTable::$packageId == $pid && VersionTable::$version == $spelled)->first();
+            if ($known != null) {
+                Version $old = guard $known;
+                if ($old->rev != $t->tag->sha || $old->treeSha256 != $tree) {
+                    $run->log->append("{$t->tag->name}: {$p->name}: listed at {$old->rev} with tree {$old->treeSha256}; left as it is\n");
+                    continue;
+                }
+                $old->requires = json::dump($m->requires);
+                $old->tools = json::dump($m->tools);
+                try $this->versions->save($old);
+                $run->log->append("{$t->tag->name}: {$p->name} {$old->version} requires and tools read again\n");
+                continue;
+            }
             Version $v = Version($version: $t->version->text(), $tag: $t->tag->name, $rev: $t->tag->sha, $codeloadUrl: $url, $archiveSha256: $u->sha256, $treeSha256: $tree);
             $v->packageId = $p->id;
             $v->major = $t->version->major;
@@ -472,6 +491,7 @@ public class ImportService
             $v->echoc = cut($m->echoc, 100);
             $v->license = cut($m->license, 100);
             $v->requires = json::dump($m->requires);
+            $v->tools = json::dump($m->tools);
             $v->path = $p->path;
             $v->publishedBy = $run->userId;
             result<Version, carbon::Error> $made = $this->versions->create($v);
@@ -560,6 +580,58 @@ public class ImportService
         }
         Vendor $made = try $this->vendors->create($v);
         return .ok($made);
+    }
+
+    /**
+     * Reads the module.eco of every version of `$name` (every package, when it is empty) again and
+     * keeps what it requires and what its tools require. Nothing a download is checked against
+     * changes: a version whose tree no longer hashes the same is left as it is. Answers the log.
+     */
+    public function reread(const string& $name) : result<string, nexus::Problem>
+    {
+        array<Package> $packages = [];
+        if ($name->empty()) {
+            array<Package> $every = try $this->packages->find()->order(asc: PackageTable::$name)->get();
+            $packages = mv $every;
+        } else {
+            Package? $one = try $this->packages->find()->where(PackageTable::$name == str::lower($name))->first();
+            Package $p = guard $one else {
+                return .error(.notFound("the package {$name}"));
+            };
+            $packages[] = $p;
+        }
+        string $log = '';
+        foreach ($packages as const &$p) {
+            array<Version> $all = try $this->versions->find()->where(VersionTable::$packageId == $p->id)->get();
+            foreach ($all as &$v) {
+                result<Unpacked, string> $got = Pack::Ingest::unpack($this->github, $v->codeloadUrl, $this->most());
+                Unpacked $u = guard $got else ($e) {
+                    $log->append("{$p->name} {$v->version}: {$e}\n");
+                    continue;
+                };
+                string $dir = $u->root;
+                if (!$v->path->empty()) {
+                    $dir = "{$u->root}/{$v->path}";
+                }
+                string $tree = Pack::Ingest::treeHash($dir) ?? '';
+                if ($tree != $v->treeSha256) {
+                    $log->append("{$p->name} {$v->version}: the tree hashes {$tree} now, not {$v->treeSha256}; left as it is\n");
+                    $u->remove();
+                    continue;
+                }
+                result<Manifest, string> $read = Manifest::read($this->config->echoc, $dir);
+                $u->remove();
+                Manifest $m = guard $read else ($e) {
+                    $log->append("{$p->name} {$v->version}: {$e}\n");
+                    continue;
+                };
+                $v->requires = json::dump($m->requires);
+                $v->tools = json::dump($m->tools);
+                try $this->versions->save($v);
+                $log->append("{$p->name} {$v->version}: {$v->requires} tools {$v->tools}\n");
+            }
+        }
+        return .ok($log);
     }
 
     internal const function most() : int64

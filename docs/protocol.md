@@ -87,6 +87,9 @@ here".
       "requires": [
         { "name": "echopack/container", "version": "^0.1.0", "source": null }
       ],
+      "tools": [
+        { "name": "cal", "requires": [{ "name": "echolang/libcommand", "version": "^0.1", "source": null }] }
+      ],
       "dist": {
         "kind": "tar.gz",
         "url": "https://pack.echoc.dev/dl/echopack/calendar/0.1.2",
@@ -107,7 +110,8 @@ here".
 | `versions[].rev` | The 40-hex commit the archive was made from. |
 | `versions[].echoc` | Optional. The compiler range from `#[epm::echoc:]`. |
 | `versions[].yanked` | A yanked version is never picked by a new resolve. A lock file that already names it still installs it. |
-| `versions[].requires` | The version's `#[requires:]`, so epm never fetches a manifest while resolving. `"source": null` means "resolve through the consumer's repositories"; otherwise it is `{ "kind": "git", "url": … }`. |
+| `versions[].requires` | What a dependent compiles: the version's file-scope `#[requires:]` and those of its `#[target: lib]` scopes, so epm never fetches a manifest while resolving. `"source": null` means "resolve through the consumer's repositories"; otherwise it is `{ "kind": "git", "url": … }`. |
+| `versions[].tools` | Optional. Each `public: true` target that requires something, with what it requires, in the shape of `requires`. epm installs them for a project that requires the package itself, so `epm run <tool>` builds; a package required only through another never brings them. |
 | `dist.kind` | `tar.gz`. The archive has exactly one top-level directory, which epm strips. |
 | `dist.url` | Where the archive is. It may redirect. |
 | `dist.sha256` | SHA-256 of the archive bytes. |
@@ -117,7 +121,8 @@ here".
 ### Rules
 
 - **Versions don't change.** Once served, a version's `rev`, `dist.sha256` and `dist.tree` stay the
-  same forever. Only `yanked` may change.
+  same forever. Only `yanked` may change, and `requires` and `tools` when the same commit is read
+  again (pack read no `tools` before they were part of the protocol).
 - **The tree hash is what counts.** epm checks the archive hash first. If the archive differs but the
   extracted tree matches `dist.tree` (a host recompressed its archives, for example), epm warns and
   goes on. If the tree differs, the install fails. The lock file keeps the tree hash, as it does

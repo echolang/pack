@@ -50,6 +50,11 @@ public class Version : carbon::Model<Version, VersionRepository>
     public string $requires = '[]';
 
     /**
+     * The `tools` array of the protocol, as JSON; null for a version read before pack kept it.
+     */
+    public string? $tools = null;
+
+    /**
      * GitHub's tarball of the commit, where `/dl/` redirects to.
      */
     public string $codeloadUrl;

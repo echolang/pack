@@ -52,6 +52,10 @@ docker compose exec pack pack import --repository https://github.com/echopack/ne
 
 `pack token:issue --login <github-login>` makes an API token for somebody who signed in once.
 
+`pack reread [--package <name>]` reads the module.eco of versions pack already lists again and keeps
+their `requires` and `tools`; the hashes never change. A sync or a publish does the same for the tags
+it reads, so it is only needed to catch up every version at once.
+
 ## Backups
 
 `pg_dump` of the database. Nothing else holds state.

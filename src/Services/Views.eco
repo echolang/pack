@@ -65,6 +65,7 @@ public struct Views
         $o['yanked'] = json::bool($v->yanked);
         $o['yanked_reason'] = json::str($v->yankedReason);
         $o['requires'] = json::parse($v->requires)->or(json::arr());
+        $o['tools'] = json::parse($v->tools ?? '[]')->or(json::arr());
         $o['archive_sha256'] = json::str($v->archiveSha256);
         $o['tree_sha256'] = json::str($v->treeSha256);
         $o['published_at'] = Jsons::time($v->createdAt);

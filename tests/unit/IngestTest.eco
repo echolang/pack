@@ -90,3 +90,22 @@ test a_manifest_keeps_what_the_protocol_needs
     expect($m->members->count())->is(1 as usize);
     expect(json::dump($m->requires))->is('[{"name":"echolang/libhttp","version":"^0.2.11","source":{"kind":"git","url":"https://github.com/echolang/libhttp"}},{"name":"echopack/calendar","version":"^0.1","source":null},{"name":"acme/x","version":"^1","source":null}]');
 }
+
+#[group: "unit"]
+test lib_targets_join_the_requires_and_public_targets_are_tools
+{
+    string $git = '"source":{"kind":"git","url":"https://github.com/echolang/libcommand"},"rev":null';
+    string $text = str::join([
+        '{"name":"ecotest","version":"0.3.4","requires":[],"targets":[',
+        '{"name":"core","kind":"lib","requires":[{"name":"echolang/libjson","version":"^0.3","source":null,"rev":null}]},',
+        "\{\"name\":\"ecotest\",\"kind\":\"exe\",\"public\":true,\"requires\":[\{\"name\":\"echolang/libcommand\",\"version\":\"^0.1\",{$git}}]},",
+        '{"name":"bare","kind":"exe","public":true,"requires":[]},',
+        '{"name":"private","kind":"exe","public":false,"requires":[{"name":"x/y","version":"^1","source":null,"rev":null}]},',
+        '{"name":"tests","kind":"test","requires":[{"name":"x/z","version":"^1","source":null,"rev":null}]}',
+        ']}'
+    ], '');
+    json::Value $doc = guard json::parse($text);
+    Manifest $m = Manifest::from($doc);
+    expect(json::dump($m->requires))->is('[{"name":"echolang/libjson","version":"^0.3","source":null}]');
+    expect(json::dump($m->tools))->is('[{"name":"ecotest","requires":[{"name":"echolang/libcommand","version":"^0.1","source":{"kind":"git","url":"https://github.com/echolang/libcommand"}}]}]');
+}

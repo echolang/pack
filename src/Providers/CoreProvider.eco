@@ -50,5 +50,6 @@ public class CoreProvider : nexus::Provider
     {
         $cmds->add(Pack::Commands::Import());
         $cmds->add(Pack::Commands::IssueToken());
+        $cmds->add(Pack::Commands::Reread());
     }
 }

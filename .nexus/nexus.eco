@@ -2613,7 +2613,9 @@ public function generated(nexus::Generated $g) : void
     $g->name<Pack::App>('Pack::App');
     $g->name<Pack::Commands::Import>('Pack::Commands::Import');
     $g->name<Pack::Commands::IssueToken>('Pack::Commands::IssueToken');
+    $g->name<Pack::Commands::Reread>('Pack::Commands::Reread');
     $g->name<Pack::Config::PackConfig>('Pack::Config::PackConfig');
+    $g->name<Pack::DB::Migration::AddVersionTools>('Pack::DB::Migration::AddVersionTools');
     $g->name<Pack::DB::Migration::CreateApiTokens>('Pack::DB::Migration::CreateApiTokens');
     $g->name<Pack::DB::Migration::CreateDownloads>('Pack::DB::Migration::CreateDownloads');
     $g->name<Pack::DB::Migration::CreateHandoffs>('Pack::DB::Migration::CreateHandoffs');

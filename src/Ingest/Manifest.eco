@@ -25,6 +25,13 @@ public struct Manifest
     public json::Value $requires = json::arr();
 
     /**
+     * The `tools` array of the protocol: each public target that requires something, with what it
+     * requires. epm installs those for a project that requires the package itself, as it does
+     * for a git source, so `epm run <tool>` builds.
+     */
+    public json::Value $tools = json::arr();
+
+    /**
      * The workspace members' directories, relative to the module.
      */
     public array<string> $members = [];
@@ -90,31 +97,65 @@ public struct Manifest
                 $m->keywords = str::join($words, ' ');
             }
         }
+        // what a dependent compiles: file scope and lib targets, epm's library_requires
         array<json::Value> $requires = [];
         foreach (Jsons::list($doc, 'requires') as const &$r) {
-            json::Value $o = json::object();
-            $o['name'] = json::str(Jsons::str($r, 'name'));
-            $o['version'] = json::str(Jsons::str($r, 'version', '*'));
-            // epm takes a git source or none: a requirement pinned to a repository of the
-            // publisher's own resolves through the consumer's repositories instead
-            json::Value $source = $r->get('source') ?? json::nil();
-            if (Jsons::str($source, 'kind') == 'git') {
-                $o['source'] = $source;
-            } else {
-                $o['source'] = json::nil();
+            $requires[] = requirement($r);
+        }
+        array<json::Value> $tools = [];
+        foreach (Jsons::list($doc, 'targets') as const &$t) {
+            if (Jsons::str($t, 'kind') == 'lib') {
+                foreach (Jsons::list($t, 'requires') as const &$r) {
+                    $requires[] = requirement($r);
+                }
+                continue;
             }
-            string $rev = Jsons::str($r, 'rev');
-            if (!$rev->empty()) {
-                $o['rev'] = json::str($rev);
+            bool $public = ($t->get('public') ?? json::bool(false))->asBool() ?? false;
+            if (!$public) {
+                continue;
             }
-            $requires[] = $o;
+            array<json::Value> $needs = [];
+            foreach (Jsons::list($t, 'requires') as const &$r) {
+                $needs[] = requirement($r);
+            }
+            if ($needs->count() == 0) {
+                continue;
+            }
+            json::Value $tool = json::object();
+            $tool['name'] = json::str(Jsons::str($t, 'name'));
+            $tool['requires'] = json::arr($needs);
+            $tools[] = $tool;
         }
         $m->requires = json::arr($requires);
+        $m->tools = json::arr($tools);
         foreach (Jsons::list($doc, 'members') as const &$member) {
             $m->members[] = $member->asStr() ?? '';
         }
         return $m;
     }
+}
+
+/**
+ * One requirement of echoc's manifest JSON in the protocol's shape.
+ */
+internal function requirement(const json::Value& $r) : json::Value
+{
+    json::Value $o = json::object();
+    $o['name'] = json::str(Jsons::str($r, 'name'));
+    $o['version'] = json::str(Jsons::str($r, 'version', '*'));
+    // epm takes a git source or none: a requirement pinned to a repository of the
+    // publisher's own resolves through the consumer's repositories instead
+    json::Value $source = $r->get('source') ?? json::nil();
+    if (Jsons::str($source, 'kind') == 'git') {
+        $o['source'] = $source;
+    } else {
+        $o['source'] = json::nil();
+    }
+    string $rev = Jsons::str($r, 'rev');
+    if (!$rev->empty()) {
+        $o['rev'] = json::str($rev);
+    }
+    return $o;
 }
 
 /**

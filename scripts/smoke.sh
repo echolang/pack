@@ -53,4 +53,16 @@ total=$(as "$sess" GET '/api/v1/stats/echopack/calendar?days=1' '' | sed 's/.*"t
 [ "$total" = 1 ] || fail "downloads counted: $total"
 [ "$(scode "${sess% *} nope" GET /api/v1/overview '')" = 401 ] || fail 'a wrong signature answered'
 [ "$(scode "$sess" GET /api/v1/me '')" = 401 ] || fail 'a session for nobody is somebody'
+# a public tool's requires are listed as tools, and reread brings them back to an older version
+tools='"tools":[{"name":"ecotest","requires":[{"name":"echolang/libcommand"'
+./ecobuild/pack import --repository https://github.com/echolang/ecotest | tail -1
+curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'ecotest lists no tools'
+docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' >/dev/null
+curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" && fail 'tools survived being cleared'
+./ecobuild/pack reread --package echolang/ecotest >/dev/null
+curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'reread brought no tools back'
+# and so does reading the tags again, as a sync or a publish does
+docker exec "$NAME" psql -q -U pack -d pack -c 'update versions set tools = null' >/dev/null
+./ecobuild/pack import --repository https://github.com/echolang/ecotest | grep -q 'requires and tools read again' || fail 'an import did not read the tools again'
+curl -fs "localhost:$PORT/p/echolang/ecotest.json" | grep -qF "$tools" || fail 'an import brought no tools back'
 echo "smoke: ok"

@@ -105,6 +105,7 @@ public class PackageService
         }
         $o['yanked'] = json::bool($v->yanked);
         $o['requires'] = json::parse($v->requires)->or(json::arr());
+        $o['tools'] = json::parse($v->tools ?? '[]')->or(json::arr());
         json::Value $dist = json::object();
         $dist['kind'] = json::str('tar.gz');
         $dist['url'] = json::str("{$this->config->url}/dl/{$p->name}/{$v->version}");

@@ -1,0 +1,15 @@
+namespace Pack::DB::Migration;
+
+#[carbon::migration: '20261208100000_add_version_tools']
+public class AddVersionTools : carbon::Migration
+{
+    public function up(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->alter(carbon::ddl::Alter('versions')->text('tools', $nullable: true));
+    }
+
+    public function down(carbon::Migrating $m) : status<carbon::Error>
+    {
+        return $m->alter(carbon::ddl::Alter('versions')->drop('tools'));
+    }
+}

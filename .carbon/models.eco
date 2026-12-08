@@ -2299,6 +2299,7 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
     public static hydrahon::Term<string> $echoc = carbon::select::column<string>('versions', 'echoc');
     public static hydrahon::Term<string> $license = carbon::select::column<string>('versions', 'license');
     public static hydrahon::Term<string> $requires = carbon::select::column<string>('versions', 'requires');
+    public static hydrahon::Term<string?> $tools = carbon::select::column<string?>('versions', 'tools');
     public static hydrahon::Term<string> $codeloadUrl = carbon::select::column<string>('versions', 'codeload_url');
     public static hydrahon::Term<string> $archiveSha256 = carbon::select::column<string>('versions', 'archive_sha256');
     public static hydrahon::Term<string> $treeSha256 = carbon::select::column<string>('versions', 'tree_sha256');
@@ -2332,7 +2333,7 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
 
     public const function fields() : array<hydrahon::Field>
     {
-        array<hydrahon::Field> $out = [VersionTable::$id, VersionTable::$packageId, VersionTable::$version, VersionTable::$major, VersionTable::$minor, VersionTable::$patch, VersionTable::$pre, VersionTable::$tag, VersionTable::$rev, VersionTable::$echoc, VersionTable::$license, VersionTable::$requires, VersionTable::$codeloadUrl, VersionTable::$archiveSha256, VersionTable::$treeSha256, VersionTable::$path, VersionTable::$yanked, VersionTable::$yankedReason, VersionTable::$publishedBy, VersionTable::$createdAt, VersionTable::$updatedAt];
+        array<hydrahon::Field> $out = [VersionTable::$id, VersionTable::$packageId, VersionTable::$version, VersionTable::$major, VersionTable::$minor, VersionTable::$patch, VersionTable::$pre, VersionTable::$tag, VersionTable::$rev, VersionTable::$echoc, VersionTable::$license, VersionTable::$requires, VersionTable::$tools, VersionTable::$codeloadUrl, VersionTable::$archiveSha256, VersionTable::$treeSha256, VersionTable::$path, VersionTable::$yanked, VersionTable::$yankedReason, VersionTable::$publishedBy, VersionTable::$createdAt, VersionTable::$updatedAt];
         return $out;
     }
 
@@ -2390,30 +2391,35 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
         string $c9 = guard $row->text(9) else { return .error(.column('echoc', carbon::Problem::of($row, 9))); }
         string $c10 = guard $row->text(10) else { return .error(.column('license', carbon::Problem::of($row, 10))); }
         string $c11 = guard $row->text(11) else { return .error(.column('requires', carbon::Problem::of($row, 11))); }
-        string $c12 = guard $row->text(12) else { return .error(.column('codeload_url', carbon::Problem::of($row, 12))); }
-        string $c13 = guard $row->text(13) else { return .error(.column('archive_sha256', carbon::Problem::of($row, 13))); }
-        string $c14 = guard $row->text(14) else { return .error(.column('tree_sha256', carbon::Problem::of($row, 14))); }
-        string $c15 = guard $row->text(15) else { return .error(.column('path', carbon::Problem::of($row, 15))); }
-        bool $c16 = guard $row->bool(16) else { return .error(.column('yanked', carbon::Problem::of($row, 16))); }
-        string $c17 = guard $row->text(17) else { return .error(.column('yanked_reason', carbon::Problem::of($row, 17))); }
-        int64? $c18 = null;
-        if (!$row->isNull(18)) {
-            int64 $v18 = guard $row->int(18) else { return .error(.column('published_by', carbon::Problem::of($row, 18))); }
-            $c18 = $v18;
+        string? $c12 = null;
+        if (!$row->isNull(12)) {
+            string $v12 = guard $row->text(12) else { return .error(.column('tools', carbon::Problem::of($row, 12))); }
+            $c12 = $v12;
         }
-        std::time::timestamp? $c19 = null;
+        string $c13 = guard $row->text(13) else { return .error(.column('codeload_url', carbon::Problem::of($row, 13))); }
+        string $c14 = guard $row->text(14) else { return .error(.column('archive_sha256', carbon::Problem::of($row, 14))); }
+        string $c15 = guard $row->text(15) else { return .error(.column('tree_sha256', carbon::Problem::of($row, 15))); }
+        string $c16 = guard $row->text(16) else { return .error(.column('path', carbon::Problem::of($row, 16))); }
+        bool $c17 = guard $row->bool(17) else { return .error(.column('yanked', carbon::Problem::of($row, 17))); }
+        string $c18 = guard $row->text(18) else { return .error(.column('yanked_reason', carbon::Problem::of($row, 18))); }
+        int64? $c19 = null;
         if (!$row->isNull(19)) {
-            hydrahon::DateTime $r19 = guard $row->datetime(19) else { return .error(.column('created_at', carbon::Problem::of($row, 19))); }
-            std::time::timestamp $v19 = guard carbon::codec::Instant()->decode($r19) else ($p) { return .error(.column('created_at', $p)); }
+            int64 $v19 = guard $row->int(19) else { return .error(.column('published_by', carbon::Problem::of($row, 19))); }
             $c19 = $v19;
         }
         std::time::timestamp? $c20 = null;
         if (!$row->isNull(20)) {
-            hydrahon::DateTime $r20 = guard $row->datetime(20) else { return .error(.column('updated_at', carbon::Problem::of($row, 20))); }
-            std::time::timestamp $v20 = guard carbon::codec::Instant()->decode($r20) else ($p) { return .error(.column('updated_at', $p)); }
+            hydrahon::DateTime $r20 = guard $row->datetime(20) else { return .error(.column('created_at', carbon::Problem::of($row, 20))); }
+            std::time::timestamp $v20 = guard carbon::codec::Instant()->decode($r20) else ($p) { return .error(.column('created_at', $p)); }
             $c20 = $v20;
         }
-        return .ok(Pack::DB::Model::Version($id: $c0, $packageId: $c1, $version: $c2, $major: $c3, $minor: $c4, $patch: $c5, $pre: $c6, $tag: $c7, $rev: $c8, $echoc: $c9, $license: $c10, $requires: $c11, $codeloadUrl: $c12, $archiveSha256: $c13, $treeSha256: $c14, $path: $c15, $yanked: $c16, $yankedReason: $c17, $publishedBy: $c18, $createdAt: $c19, $updatedAt: $c20));
+        std::time::timestamp? $c21 = null;
+        if (!$row->isNull(21)) {
+            hydrahon::DateTime $r21 = guard $row->datetime(21) else { return .error(.column('updated_at', carbon::Problem::of($row, 21))); }
+            std::time::timestamp $v21 = guard carbon::codec::Instant()->decode($r21) else ($p) { return .error(.column('updated_at', $p)); }
+            $c21 = $v21;
+        }
+        return .ok(Pack::DB::Model::Version($id: $c0, $packageId: $c1, $version: $c2, $major: $c3, $minor: $c4, $patch: $c5, $pre: $c6, $tag: $c7, $rev: $c8, $echoc: $c9, $license: $c10, $requires: $c11, $tools: $c12, $codeloadUrl: $c13, $archiveSha256: $c14, $treeSha256: $c15, $path: $c16, $yanked: $c17, $yankedReason: $c18, $publishedBy: $c19, $createdAt: $c20, $updatedAt: $c21));
     }
 
     public const function snapshot(const Pack::DB::Model::Version& $m) : carbon::change::Snapshot
@@ -2443,32 +2449,34 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
         $out->values[] = hydrahon::Value::from($s10);
         string $s11 = $m->requires;
         $out->values[] = hydrahon::Value::from($s11);
-        string $s12 = $m->codeloadUrl;
+        string? $s12 = $m->tools;
         $out->values[] = hydrahon::Value::from($s12);
-        string $s13 = $m->archiveSha256;
+        string $s13 = $m->codeloadUrl;
         $out->values[] = hydrahon::Value::from($s13);
-        string $s14 = $m->treeSha256;
+        string $s14 = $m->archiveSha256;
         $out->values[] = hydrahon::Value::from($s14);
-        string $s15 = $m->path;
+        string $s15 = $m->treeSha256;
         $out->values[] = hydrahon::Value::from($s15);
-        bool $s16 = $m->yanked;
+        string $s16 = $m->path;
         $out->values[] = hydrahon::Value::from($s16);
-        string $s17 = $m->yankedReason;
+        bool $s17 = $m->yanked;
         $out->values[] = hydrahon::Value::from($s17);
-        int64? $s18 = $m->publishedBy;
+        string $s18 = $m->yankedReason;
         $out->values[] = hydrahon::Value::from($s18);
-        hydrahon::DateTime? $s19 = null;
-        if ($m->createdAt != null) {
-            std::time::timestamp $x19 = guard $m->createdAt;
-            $s19 = carbon::codec::Instant()->encode($x19);
-        }
+        int64? $s19 = $m->publishedBy;
         $out->values[] = hydrahon::Value::from($s19);
         hydrahon::DateTime? $s20 = null;
-        if ($m->updatedAt != null) {
-            std::time::timestamp $x20 = guard $m->updatedAt;
+        if ($m->createdAt != null) {
+            std::time::timestamp $x20 = guard $m->createdAt;
             $s20 = carbon::codec::Instant()->encode($x20);
         }
         $out->values[] = hydrahon::Value::from($s20);
+        hydrahon::DateTime? $s21 = null;
+        if ($m->updatedAt != null) {
+            std::time::timestamp $x21 = guard $m->updatedAt;
+            $s21 = carbon::codec::Instant()->encode($x21);
+        }
+        $out->values[] = hydrahon::Value::from($s21);
         return $out;
     }
 
@@ -2523,48 +2531,52 @@ public class VersionTable : hydrahon::Source, carbon::Schema<Pack::DB::Model::Ve
             $into[VersionTable::$requires] = $s11;
         }
         if ($only->has(12)) {
-            string $s12 = $m->codeloadUrl;
-            $into[VersionTable::$codeloadUrl] = $s12;
+            string? $s12 = $m->tools;
+            $into[VersionTable::$tools] = $s12;
         }
         if ($only->has(13)) {
-            string $s13 = $m->archiveSha256;
-            $into[VersionTable::$archiveSha256] = $s13;
+            string $s13 = $m->codeloadUrl;
+            $into[VersionTable::$codeloadUrl] = $s13;
         }
         if ($only->has(14)) {
-            string $s14 = $m->treeSha256;
-            $into[VersionTable::$treeSha256] = $s14;
+            string $s14 = $m->archiveSha256;
+            $into[VersionTable::$archiveSha256] = $s14;
         }
         if ($only->has(15)) {
-            string $s15 = $m->path;
-            $into[VersionTable::$path] = $s15;
+            string $s15 = $m->treeSha256;
+            $into[VersionTable::$treeSha256] = $s15;
         }
         if ($only->has(16)) {
-            bool $s16 = $m->yanked;
-            $into[VersionTable::$yanked] = $s16;
+            string $s16 = $m->path;
+            $into[VersionTable::$path] = $s16;
         }
         if ($only->has(17)) {
-            string $s17 = $m->yankedReason;
-            $into[VersionTable::$yankedReason] = $s17;
+            bool $s17 = $m->yanked;
+            $into[VersionTable::$yanked] = $s17;
         }
         if ($only->has(18)) {
-            int64? $s18 = $m->publishedBy;
-            $into[VersionTable::$publishedBy] = $s18;
+            string $s18 = $m->yankedReason;
+            $into[VersionTable::$yankedReason] = $s18;
         }
         if ($only->has(19)) {
-            hydrahon::DateTime? $s19 = null;
-            if ($m->createdAt != null) {
-                std::time::timestamp $x19 = guard $m->createdAt;
-                $s19 = carbon::codec::Instant()->encode($x19);
-            }
-            $into[VersionTable::$createdAt] = $s19;
+            int64? $s19 = $m->publishedBy;
+            $into[VersionTable::$publishedBy] = $s19;
         }
         if ($only->has(20)) {
             hydrahon::DateTime? $s20 = null;
-            if ($m->updatedAt != null) {
-                std::time::timestamp $x20 = guard $m->updatedAt;
+            if ($m->createdAt != null) {
+                std::time::timestamp $x20 = guard $m->createdAt;
                 $s20 = carbon::codec::Instant()->encode($x20);
             }
-            $into[VersionTable::$updatedAt] = $s20;
+            $into[VersionTable::$createdAt] = $s20;
+        }
+        if ($only->has(21)) {
+            hydrahon::DateTime? $s21 = null;
+            if ($m->updatedAt != null) {
+                std::time::timestamp $x21 = guard $m->updatedAt;
+                $s21 = carbon::codec::Instant()->encode($x21);
+            }
+            $into[VersionTable::$updatedAt] = $s21;
         }
     }
 
@@ -2620,6 +2632,7 @@ public class VersionTableAlias : hydrahon::Source
     public const hydrahon::Term<string> $echoc;
     public const hydrahon::Term<string> $license;
     public const hydrahon::Term<string> $requires;
+    public const hydrahon::Term<string?> $tools;
     public const hydrahon::Term<string> $codeloadUrl;
     public const hydrahon::Term<string> $archiveSha256;
     public const hydrahon::Term<string> $treeSha256;
@@ -2650,6 +2663,7 @@ public class VersionTableAlias : hydrahon::Source
         $this->echoc = $this->carbonTable->column<string>('echoc');
         $this->license = $this->carbonTable->column<string>('license');
         $this->requires = $this->carbonTable->column<string>('requires');
+        $this->tools = $this->carbonTable->column<string?>('tools');
         $this->codeloadUrl = $this->carbonTable->column<string>('codeload_url');
         $this->archiveSha256 = $this->carbonTable->column<string>('archive_sha256');
         $this->treeSha256 = $this->carbonTable->column<string>('tree_sha256');
@@ -2817,6 +2831,7 @@ public struct Carbon
             carbon::migrate::Step('20261207100500_create_import_runs', Pack::DB::Migration::CreateImportRuns(), true),
             carbon::migrate::Step('20261207100600_create_api_tokens', Pack::DB::Migration::CreateApiTokens(), true),
             carbon::migrate::Step('20261207100700_create_handoffs', Pack::DB::Migration::CreateHandoffs(), true),
+            carbon::migrate::Step('20261208100000_add_version_tools', Pack::DB::Migration::AddVersionTools(), true),
         ];
         return $out;
     }

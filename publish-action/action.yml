@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ""
   only:
-    description: Publish only this package directory, relative to the module
+    description: Publish only these package directories, relative to the module and separated by spaces; "." is the module itself
     required: false
     default: ""
   directory:
@@ -138,5 +138,10 @@ runs:
         fi
         args=()
         [ -n "$tag" ] && args+=(--tag "$tag")
-        [ -n "$INPUT_ONLY" ] && args+=(--only "$INPUT_ONLY")
-        "$EPACK" publish "${args[@]}"
+        if [ -z "$INPUT_ONLY" ]; then
+          "$EPACK" publish "${args[@]}"
+          exit 0
+        fi
+        for dir in $INPUT_ONLY; do
+          "$EPACK" publish "${args[@]}" --only "$dir"
+        done

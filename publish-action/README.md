@@ -30,13 +30,14 @@ With release-please, run the same step after the release was created, with
 `tag: ${{ steps.release.outputs.tag_name }}`.
 
 A workspace (like nexus and its `modules/*`) publishes every member that has a module.eco, except
-examples and tests. `only: modules/http` publishes one of them.
+examples and tests. `only: modules/http` publishes one of them. A repository whose packages are no
+workspace names them all: `only: . drivers/mysql drivers/pgsql`.
 
 | Input | Default | |
 |---|---|---|
 | `token` | | a pack API token with the `publish` scope |
 | `tag` | the tag the workflow runs on | the tag to publish |
-| `only` | every package | one package directory, relative to the module |
+| `only` | every package | package directories, relative to the module and separated by spaces; `.` is the module itself |
 | `directory` | `.` | where module.eco is |
 | `repository` | `https://pack.echoc.dev` | the pack to publish to |
 | `epack-version` | `latest` | the epack release to download, like `0.1.3` |

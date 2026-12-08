@@ -15,11 +15,11 @@
 #[epm::license: "MIT"]
 #[epm::description: "Publish Echo packages to pack"]
 
-#[requires: "echolang/libcommand" { version: "^0.1.6", source: git "https://github.com/echolang/libcommand" }]
-#[requires: "echolang/libcurl" { version: "^1.0.2", source: git "https://github.com/echolang/libcurl" }]
-#[requires: "echolang/libjson" { version: "^0.3.0", source: git "https://github.com/echolang/libjson" }]
+#[requires: "echolang/libcommand" { version: "^0.1.6" }]
+#[requires: "echolang/libcurl" { version: "^1.0.2" }]
+#[requires: "echolang/libjson" { version: "^0.3.0" }]
 // signing every request with the session
-#[requires: "echolang/libcrypto" { version: "^0.3.3", source: git "https://github.com/echolang/libcrypto" }]
+#[requires: "echolang/libcrypto" { version: "^0.3.3" }]
 
 #[sources: "src/**/*.eco"]
 

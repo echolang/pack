@@ -556,6 +556,70 @@ public struct OverviewDispatch
 }
 
 /**
+ * Runs Pack::Actions::Api::PackageDependents.
+ */
+public struct PackageDependentsDispatch
+{
+    /**
+     * Reads what Pack::Actions::Api::PackageDependents::handle() asks for, calls it and turns
+     * the result into a response.
+     */
+    internal static function dispatch(nexus::Payload& $payload) : nexus::Response
+    {
+        $argRest = guard nexus::Param::string($payload, 'rest') else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $fieldsQ = nexus::Fields(pairs: $payload->request->query);
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $fieldsQ) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
+        $action = $payload->get<Pack::Actions::Api::PackageDependents>();
+        $result = $action->handle($payload, $argRest, mv $argQ);
+        return nexus::Reply::of($payload, $result);
+    }
+
+    /**
+     * What MCP clients read of Pack::Actions::Api::PackageDependents unless the app says more.
+     */
+    public static function about() : string
+    {
+        return '`GET /api/v1/dependents/{name}?page=`: a page of the packages whose latest version requires it.';
+    }
+
+    /**
+     * What Pack::Actions::Api::PackageDependents offers MCP clients, and how it runs.
+     */
+    public static function offer() : nexus::mcp::Offer
+    {
+        $call = function(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response {
+            return Pack::Actions::Api::PackageDependentsDispatch::call($payload, $args);
+        };
+        return nexus::mcp::Offer('Pack::Actions::Api::PackageDependents', nexus::mcp::Schema::of('{"type":"object","properties":{"rest":{"type":"string"},"q":{"type":"string","maxLength":100},"sort":{"type":"string","maxLength":20},"page":{"type":"integer","minimum":1,"maximum":50,"description":"Lists stop at RegistryService::PAGES."}},"required":["rest"],"additionalProperties":false}'), Pack::Actions::Api::PackageDependentsDispatch::about(), mv $call);
+    }
+
+    /**
+     * Reads what Pack::Actions::Api::PackageDependents::handle() asks for from tool arguments,
+     * calls it and turns the result into a response.
+     */
+    public static function call(nexus::Payload& $payload, nexus::Fields& $args) : nexus::Response
+    {
+        $vARest = $args->string('rest', required: true);
+        guard $args->done() else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $okARest = guard $vARest;
+        $valueQ = guard Pack::Inputs::ListingDecoder::decode($payload, $args) else ($p) {
+            return nexus::Reply::problem($payload, $p);
+        };
+        $argQ = nexus::QueryOf<Pack::Inputs::Listing>(mv $valueQ);
+        $target = $payload->get<Pack::Actions::Api::PackageDependents>();
+        $result = $target->handle($payload, $okARest, mv $argQ);
+        return nexus::Reply::of($payload, $result);
+    }
+}
+
+/**
  * Runs Pack::Actions::Api::PackageRuns.
  */
 public struct PackageRunsDispatch
@@ -2624,6 +2688,9 @@ public function generated(nexus::Generated $g) : void
     $g->action<Pack::Actions::Api::Overview>('Pack::Actions::Api::Overview', [], function(nexus::Payload& $payload) : nexus::Response {
         return Pack::Actions::Api::OverviewDispatch::dispatch($payload);
     });
+    $g->action<Pack::Actions::Api::PackageDependents>('Pack::Actions::Api::PackageDependents', [nexus::PathParam('rest', '', false)], function(nexus::Payload& $payload) : nexus::Response {
+        return Pack::Actions::Api::PackageDependentsDispatch::dispatch($payload);
+    });
     $g->action<Pack::Actions::Api::PackageRuns>('Pack::Actions::Api::PackageRuns', [nexus::PathParam('rest', '', false)], function(nexus::Payload& $payload) : nexus::Response {
         return Pack::Actions::Api::PackageRunsDispatch::dispatch($payload);
     });
@@ -2899,6 +2966,7 @@ public function tools(nexus::mcp::Offers $o) : void
     $o->add<Pack::Actions::Api::Mine>(Pack::Actions::Api::MineDispatch::offer());
     $o->add<Pack::Actions::Api::OpenSession>(Pack::Actions::Api::OpenSessionDispatch::offer());
     $o->add<Pack::Actions::Api::Overview>(Pack::Actions::Api::OverviewDispatch::offer());
+    $o->add<Pack::Actions::Api::PackageDependents>(Pack::Actions::Api::PackageDependentsDispatch::offer());
     $o->add<Pack::Actions::Api::PackageRuns>(Pack::Actions::Api::PackageRunsDispatch::offer());
     $o->add<Pack::Actions::Api::PackageStats>(Pack::Actions::Api::PackageStatsDispatch::offer());
     $o->add<Pack::Actions::Api::PublishTag>(Pack::Actions::Api::PublishTagDispatch::offer());

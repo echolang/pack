@@ -66,6 +66,16 @@ export function useStats(name: string, enabled = true) {
   })
 }
 
+/** A page of the packages whose latest version requires `name`. */
+export function useDependents(name: string, page: number, enabled = true) {
+  return useQuery({
+    queryKey: ['dependents', name, page],
+    queryFn: () => api<Page>(`dependents/${namePath(name)}?page=${page}`),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useRuns(name: string, enabled = true) {
   return useQuery({
     queryKey: ['runs', name],

@@ -1,0 +1,14 @@
+namespace Pack::Actions::Api;
+
+use Pack::Services::RegistryService;
+
+/**
+ * `GET /api/v1/dependents/{name}?page=`: a page of the packages whose latest version requires it.
+ */
+public class PackageDependents : nexus::Action
+{
+    public function handle(nexus::Payload& $payload, string $rest, nexus::QueryOf<Pack::Inputs::Listing> $q) : result<json::Value, nexus::Problem>
+    {
+        return $payload->get<RegistryService>()->dependents($rest, $q->value->page);
+    }
+}

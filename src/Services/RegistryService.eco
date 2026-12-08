@@ -218,6 +218,28 @@ public class RegistryService
     }
 
     /**
+     * A page of the packages whose latest version requires `$name`, the most downloaded first: the
+     * ones `package_stats.dependents` counts.
+     */
+    public function dependents(const string& $name, int64 $page) : result<json::Value, nexus::Problem>
+    {
+        Package $p = try $this->package($name);
+        hydrahon::Term<bool> $requires = hydrahon::raw<bool>("packages.id IN (SELECT v.package_id
+              FROM packages dp
+              JOIN versions v ON v.package_id = dp.id AND v.version = dp.latest
+              JOIN dependencies d ON d.version_id = v.id AND d.kind = 'requires'
+             WHERE d.name = ?)", [hydrahon::Value::text($p->name)]);
+        hydrahon::Select $s = hydrahon::Select(from: PackageTable());
+        $s->join(left: PackageStatTable(), on: PackageStatTable::$packageId == PackageTable::$id);
+        $s->fields([PackageTable::$id->named('id')]);
+        $s->where($requires && PackageTable::$id != $p->id);
+        $s->order([hydrahon::raw<int64>('COALESCE(package_stats.downloads, 0)', [])->desc(), PackageTable::$name->asc()]);
+        $s->page(($page - 1) as uint64, RegistryService::SIZE as uint64);
+        array<int64> $ids = try ids($this->packages->connection(), $s);
+        return $this->listed($ids, $page);
+    }
+
+    /**
      * A page of the packages the caller registered, and those of vendors they claimed.
      */
     public function mine(const Caller& $c, int64 $page) : result<json::Value, nexus::Problem>

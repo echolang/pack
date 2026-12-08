@@ -23,19 +23,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Frame, PanelHead } from '@/components/Frame'
 import { DownloadsChart, Markdown } from '@/components/Lazy'
 import { useTitle } from '@/components/Layout'
-import { PackageName } from '@/components/PackageList'
+import { PackageList, PackageName } from '@/components/PackageList'
+import { Pagination } from '@/components/Pagination'
 import { LEVEL, TreeDrop, TreeGutter } from '@/components/Tree'
 import { RunLog, RunSummary } from '@/components/RunPanel'
 import { Command, Hash } from '@/components/Snippet'
-import { EmptyState, ErrorNote, toastProblem } from '@/components/States'
+import { EmptyState, ErrorNote, ListSkeleton, toastProblem } from '@/components/States'
 import { api, ApiError, namePath } from '@/lib/api'
 import { ago, count, date, githubRepo, plural, shortUrl } from '@/lib/format'
-import { useMe, usePackage, useRun, useRunFinished, useRuns } from '@/lib/queries'
+import { useDependents, useMe, usePackage, useRun, useRunFinished, useRuns } from '@/lib/queries'
 import { nest, subLabel } from '@/lib/tree'
 import type { PackageDetail, Run, Summary, Version } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type Tab = 'readme' | 'versions' | 'dependencies'
+const TABS = ['readme', 'versions', 'dependencies', 'dependents'] as const
+type Tab = (typeof TABS)[number]
 
 export function PackagePage() {
   const name = (useParams()['*'] ?? '').replace(/\/+$/, '')
@@ -101,7 +103,7 @@ function PackageView({ pkg }: { pkg: PackageDetail }) {
   const me = useMe()
   const signedIn = !!me.data
   const [params, setParams] = useSearchParams()
-  const tab = (['readme', 'versions', 'dependencies'].includes(params.get('tab') ?? '') ? params.get('tab') : 'readme') as Tab
+  const tab = ((TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') : 'readme') as Tab
   // the versions known when a sync started: those that turn up after it are new
   const [known, setKnown] = useState<Set<string> | null>(null)
   const latest = latestOf(pkg)
@@ -114,6 +116,8 @@ function PackageView({ pkg }: { pkg: PackageDetail }) {
 
   const setTab = (t: string) => {
     const next = new URLSearchParams(params)
+    // a page of one tab's list is no page of another's
+    next.delete('page')
     if (t === 'readme') next.delete('tab')
     else next.set('tab', t)
     setParams(next, { replace: true, preventScrollReset: true })
@@ -198,6 +202,9 @@ function PackageView({ pkg }: { pkg: PackageDetail }) {
               <TabsTrigger value="dependencies">
                 Dependencies <Count n={latest?.requires.length ?? 0} />
               </TabsTrigger>
+              <TabsTrigger value="dependents">
+                Dependents <Count n={pkg.dependents} />
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="readme">
               {pkg.readme.trim() ? (
@@ -216,6 +223,9 @@ function PackageView({ pkg }: { pkg: PackageDetail }) {
             <TabsContent value="dependencies">
               <Dependencies version={latest} />
             </TabsContent>
+            <TabsContent value="dependents">
+              <Dependents name={pkg.name} open={tab === 'dependents'} />
+            </TabsContent>
           </Tabs>
 
           <ImportLog name={pkg.name} />
@@ -230,7 +240,7 @@ function PackageView({ pkg }: { pkg: PackageDetail }) {
           </Frame>
           <Frame>
             <PanelHead index="03" title="About" />
-            <About pkg={pkg} />
+            <About pkg={pkg} onDependents={() => setTab('dependents')} />
           </Frame>
         </aside>
       </div>
@@ -305,7 +315,7 @@ function SyncRow({ pkg, canSync, onStart, onFinish }: { pkg: PackageDetail; canS
   )
 }
 
-function About({ pkg }: { pkg: PackageDetail }) {
+function About({ pkg, onDependents }: { pkg: PackageDetail; onDependents: () => void }) {
   return (
     <div className="px-3 py-1.5">
       <dl className="text-[13px]">
@@ -328,7 +338,13 @@ function About({ pkg }: { pkg: PackageDetail }) {
           {pkg.downloads_30d > 0 && <span className="text-faint"> · {count(pkg.downloads_30d)} in 30 days</span>}
         </Meta>
         <Meta label="Used by">
-          {pkg.dependents > 0 ? plural(pkg.dependents, 'package') : <span className="text-faint">no packages yet</span>}
+          {pkg.dependents > 0 ? (
+            <button type="button" onClick={onDependents} className="rounded-xs text-link hover:underline">
+              {plural(pkg.dependents, 'package')}
+            </button>
+          ) : (
+            <span className="text-faint">no packages yet</span>
+          )}
         </Meta>
         {pkg.updated_at && (
           <Meta label="Updated">
@@ -720,6 +736,33 @@ function Dependencies({ version }: { version: Version | undefined }) {
         ))}
       </ul>
       <p className="border-t border-border px-3 py-2 text-[12px] text-muted-foreground">Linked names resolve through your repositories. The others come straight from their git URL.</p>
+    </Frame>
+  )
+}
+
+/* ---- dependents ---------------------------------------------------------------------------- */
+
+function Dependents({ name, open }: { name: string; open: boolean }) {
+  const [params] = useSearchParams()
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const dependents = useDependents(name, page, open)
+  if (dependents.isPending) return <ListSkeleton rows={4} />
+  if (dependents.isError) return <ErrorNote error={dependents.error} />
+  const { results, more } = dependents.data
+  if (results.length === 0 && page === 1) {
+    return (
+      <EmptyState icon={<CubeIcon />} title="No dependents">
+        No package's latest version requires <span className="font-mono">{name}</span> yet.
+      </EmptyState>
+    )
+  }
+  const first = (page - 1) * 20 + 1
+  return (
+    <Frame>
+      <PanelHead title={`What requires ${name}`} note={more ? `${first}–${first + results.length - 1}` : plural(first + results.length - 1, 'package')} />
+      <PackageList packages={results} numbered start={first} />
+      <Pagination page={page} more={more} href={(p) => `?tab=dependents${p > 1 ? `&page=${p}` : ''}`} />
+      <p className="border-t border-border px-3 py-2 text-[12px] text-muted-foreground">Packages whose latest version requires this one, the most downloaded first.</p>
     </Frame>
   )
 }

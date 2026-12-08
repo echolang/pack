@@ -76,6 +76,8 @@ public class App : nexus::Extension
             ->route([.get], '/api/v1/overview');
         $app->bindAction<Pack::Actions::Api::PackageStats>(() => Pack::Actions::Api::PackageStats())
             ->route([.get], '/api/v1/stats/{rest*}');
+        $app->bindAction<Pack::Actions::Api::PackageDependents>(() => Pack::Actions::Api::PackageDependents())
+            ->route([.get], '/api/v1/dependents/{rest*}');
         $app->bindAction<Pack::Actions::Api::PackageRuns>(() => Pack::Actions::Api::PackageRuns())
             ->route([.get], '/api/v1/runs/{rest*}');
         $app->bindAction<Pack::Actions::Api::ShowRun>(() => Pack::Actions::Api::ShowRun())

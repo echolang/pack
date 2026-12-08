@@ -58,6 +58,8 @@ sess="$(opensession)"
 [ -n "${sess% *}" ] || fail 'no session opened'
 total=$(as "$sess" GET '/api/v1/stats/echopack/calendar?days=1' '' | sed 's/.*"total":\([0-9]*\).*/\1/')
 [ "$total" = 1 ] || fail "downloads counted: $total"
+as "$sess" GET '/api/v1/dependents/echopack/calendar' '' | grep -q '"results":\[' || fail 'dependents'
+[ "$(scode "$sess" GET /api/v1/dependents/nobody/nothing '')" = 404 ] || fail 'dependents of an unknown package is not a 404'
 [ "$(scode "${sess% *} nope" GET /api/v1/overview '')" = 401 ] || fail 'a wrong signature answered'
 [ "$(scode "$sess" GET /api/v1/me '')" = 401 ] || fail 'a session for nobody is somebody'
 # a public tool's requires are listed as tools, and reread brings them back to an older version
